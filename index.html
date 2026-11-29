@@ -57,6 +57,17 @@
   .sw { display: inline-block; width: 14px; height: 3px; border-radius: 2px; }
 
   #chartMain { height: 380px; }
+  .chartbox { position: relative; }
+  .legend { position: absolute; left: 6px; top: 4px; z-index: 3; font-size: 12px; color: var(--muted); pointer-events: none;
+    font-variant-numeric: tabular-nums; background: rgba(14,17,22,.7); padding: 2px 6px; border-radius: 6px; }
+  .legend b { color: var(--text); font-weight: 600; }
+  .info { font-size: 13px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin-bottom: 8px; color: var(--muted); }
+  .info b { color: var(--text); }
+  .info p { margin: 0 0 4px; } .info p:last-child { margin: 0; }
+  #chartEquity { height: 210px; }
+  .glossary dl { margin: 6px 0 0; }
+  .glossary dt { font-weight: 600; color: var(--text); margin-top: 8px; font-size: 13px; }
+  .glossary dd { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
   .sub { height: 110px; margin-top: 4px; position: relative; }
   .sub .lbl { position: absolute; left: 6px; top: 2px; font-size: 11px; color: var(--muted); z-index: 3; pointer-events: none; }
   @media (max-width: 600px) { #chartMain { height: 300px; } .sub { height: 90px; } }
@@ -125,13 +136,38 @@
         <label><input type="checkbox" id="tBB" checked> <span class="sw" style="background:#8d6e63"></span>Bollinger</label>
         <label><input type="checkbox" id="tRSI" checked> RSI</label>
         <label><input type="checkbox" id="tMACD" checked> MACD</label>
+        <label><input type="checkbox" id="tVOL" checked> Volumi</label>
+        <label><input type="checkbox" id="tSR" checked> <span class="sw" style="background:#ef5350"></span><span class="sw" style="background:#26a69a"></span>Supporti/resistenze</label>
+        <label><input type="checkbox" id="tPAT" checked> ● Pattern a candela</label>
         <label>Operazioni di
           <select id="markerSel"></select>
         </label>
       </div>
-      <div id="chartMain"></div>
+      <div class="info" id="info">Tocca un segno sul grafico (freccia o pallino) per leggere cosa significa.</div>
+      <div class="chartbox"><div class="legend" id="legend"></div><div id="chartMain"></div></div>
       <div class="sub" id="wrapRSI"><span class="lbl">RSI 14</span><div id="chartRSI" style="height:100%"></div></div>
       <div class="sub" id="wrapMACD"><span class="lbl">MACD 12/26/9</span><div id="chartMACD" style="height:100%"></div></div>
+      <details class="glossary">
+        <summary>Cosa sono i segni sul grafico</summary>
+        <dl>
+          <dt>▲ ▼ Frecce</dt>
+          <dd>Operazioni dei conti virtuali: freccia in su = acquisto, freccia in giù = vendita o stop loss. Con "Operazioni di: tutte" il colore indica la strategia.</dd>
+          <dt>● Pallini con nome</dt>
+          <dd>Pattern a candela riconosciuti automaticamente. Verde sotto la candela = possibile rialzo, rosso sopra = possibile ribasso. Sono solo indicazioni: nessuna strategia li usa per comprare o vendere.</dd>
+          <dt>Linee orizzontali R e S</dt>
+          <dd>Resistenze (R, rosse, sopra il prezzo) e supporti (S, verdi, sotto il prezzo): livelli dove il prezzo si è girato almeno due volte nelle ultime 300 candele. Spesso il prezzo rallenta o rimbalza lì.</dd>
+          <dt>Martello</dt>
+          <dd>Dopo un ribasso: corpo piccolo in alto e ombra inferiore lunga almeno il doppio del corpo. I venditori hanno spinto giù, i compratori hanno riportato su.</dd>
+          <dt>Stella cadente</dt>
+          <dd>Il contrario del martello. Dopo un rialzo: corpo piccolo in basso e ombra superiore lunga. I compratori hanno spinto su, i venditori hanno riportato giù: possibile fine del rialzo.</dd>
+          <dt>Inglobamento rialzista / ribassista</dt>
+          <dd>Una candela il cui corpo copre interamente quello della candela precedente, di colore opposto. Verde che ingloba una rossa dopo un ribasso = segnale rialzista; rossa che ingloba una verde dopo un rialzo = ribassista.</dd>
+          <dt>Stella del mattino / della sera</dt>
+          <dd>Tre candele: una ampia, una piccola di indecisione, una ampia di colore opposto che chiude oltre la metà della prima. Del mattino (dopo un ribasso) = possibile rialzo; della sera (dopo un rialzo) = possibile ribasso.</dd>
+          <dt>Barre in basso</dt>
+          <dd>Volumi scambiati in ogni candela (verde se la candela è salita, rossa se è scesa). Un movimento con volume alto è più credibile.</dd>
+        </dl>
+      </details>
     </section>
 
     <section class="panel">
@@ -143,6 +179,9 @@
         </table>
       </div>
       <div class="note" id="lbNote"></div>
+      <h2 style="margin-top:14px">Andamento dei conti</h2>
+      <div id="chartEquity"></div>
+      <div class="note">Una linea per strategia (stessi colori della classifica); tratteggiata grigia = compra e tieni. Un punto per ogni candela chiusa.</div>
       <details>
         <summary>Regole delle strategie</summary>
         <ul>
@@ -347,6 +386,81 @@ const SIGNALS = {
   },
 };
 
+// perché ogni strategia ha comprato o venduto (mostrato toccando una freccia)
+const REASONS = {
+  ma:   { BUY: "la media 20 ha superato la media 50", SELL: "la media 20 è scesa sotto la media 50" },
+  rsi:  { BUY: "RSI sotto 30 (ipervenduto)", SELL: "RSI sopra 70 (ipercomprato)" },
+  macd: { BUY: "la linea MACD ha superato la linea segnale", SELL: "la linea MACD è scesa sotto la linea segnale" },
+  boll: { BUY: "chiusura sulla banda di Bollinger inferiore", SELL: "chiusura sulla banda di Bollinger superiore" },
+  brk:  { BUY: "rottura del massimo delle 20 candele precedenti con volume sopra la media", SELL: "chiusura sotto il minimo delle 10 candele precedenti" },
+};
+
+// ============================================================
+//  PATTERN A CANDELA (solo informativi: non fanno operazioni)
+// ============================================================
+const PATTERNS = {
+  hammer:  { name: "Martello", bull: true, desc: "Dopo un ribasso, candela con corpo piccolo in alto e ombra inferiore lunga almeno il doppio del corpo: i venditori hanno spinto giù il prezzo, ma i compratori l'hanno riportato su. Possibile fine del ribasso." },
+  star:    { name: "Stella cadente", bull: false, desc: "Dopo un rialzo, candela con corpo piccolo in basso e ombra superiore lunga almeno il doppio del corpo: i compratori hanno spinto su il prezzo, ma i venditori l'hanno riportato giù. Possibile fine del rialzo." },
+  engBull: { name: "Inglobamento rialzista", bull: true, desc: "Dopo un ribasso, una candela verde il cui corpo copre interamente il corpo rosso precedente: i compratori prendono il controllo." },
+  engBear: { name: "Inglobamento ribassista", bull: false, desc: "Dopo un rialzo, una candela rossa il cui corpo copre interamente il corpo verde precedente: i venditori prendono il controllo." },
+  morning: { name: "Stella del mattino", bull: true, desc: "Tre candele dopo un ribasso: una rossa ampia, una piccola di indecisione, una verde che chiude oltre la metà della prima. Possibile inversione al rialzo." },
+  evening: { name: "Stella della sera", bull: false, desc: "Tre candele dopo un rialzo: una verde ampia, una piccola di indecisione, una rossa che chiude sotto la metà della prima. Possibile inversione al ribasso." },
+};
+function detectPatterns(cs) {
+  const out = [];
+  const body = c => Math.abs(c.close - c.open), green = c => c.close > c.open, red = c => c.close < c.open;
+  const down = k => cs[k].close < cs[k - 6].close, up = k => cs[k].close > cs[k - 6].close;  // tendenza delle 6 candele prima
+  for (let i = 20; i < cs.length - 1; i++) {               // solo candele chiuse
+    const c = cs[i], p = cs[i - 1], q = cs[i - 2];
+    let ab = 0, ar = 0;
+    for (let j = i - 14; j < i; j++) { ab += body(cs[j]); ar += cs[j].high - cs[j].low; }
+    ab /= 14; ar /= 14;
+    const b = body(c), r = c.high - c.low;
+    const upW = c.high - Math.max(c.open, c.close), loW = Math.min(c.open, c.close) - c.low;
+    const mid = (q.open + q.close) / 2;
+    let key = null;
+    if (red(q) && body(q) >= ab && body(p) <= body(q) * 0.35 && green(c) && c.close > mid && down(i - 2)) key = "morning";
+    else if (green(q) && body(q) >= ab && body(p) <= body(q) * 0.35 && red(c) && c.close < mid && up(i - 2)) key = "evening";
+    else if (red(p) && green(c) && c.open <= p.close && c.close >= p.open && b > body(p) && b >= ab * 0.8 && down(i - 1)) key = "engBull";
+    else if (green(p) && red(c) && c.open >= p.close && c.close <= p.open && b > body(p) && b >= ab * 0.8 && up(i - 1)) key = "engBear";
+    else if (r >= ar * 0.8 && loW >= 2 * Math.max(b, r * 0.05) && upW <= r * 0.15 && down(i - 1)) key = "hammer";
+    else if (r >= ar * 0.8 && upW >= 2 * Math.max(b, r * 0.05) && loW <= r * 0.15 && up(i - 1)) key = "star";
+    if (key) out.push({ time: c.time, key });
+  }
+  return out;
+}
+
+// Supporti e resistenze: massimi/minimi locali delle ultime 300 candele,
+// raggruppati quando sono vicini; si tengono i livelli toccati almeno 2 volte.
+function findLevels(cs, look = 300, win = 5) {
+  const n = cs.length; if (n < 30) return { res: [], sup: [] };
+  const piv = [];
+  for (let i = Math.max(win, n - look); i < n - 1 - win; i++) {
+    let isH = true, isL = true;
+    for (let j = i - win; j <= i + win; j++) {
+      if (j === i) continue;
+      if (cs[j].high > cs[i].high) isH = false;
+      if (cs[j].low < cs[i].low) isL = false;
+    }
+    if (isH) piv.push(cs[i].high);
+    if (isL) piv.push(cs[i].low);
+  }
+  let ar = 0; for (let j = n - 15; j < n - 1; j++) ar += cs[j].high - cs[j].low;
+  const tol = ar / 14 * 0.6;
+  piv.sort((a, b) => a - b);
+  const cl = [];
+  for (const x of piv) {
+    const c = cl[cl.length - 1];
+    if (c && x - c.max <= tol) { c.sum += x; c.n++; c.max = x; } else cl.push({ sum: x, n: 1, max: x });
+  }
+  const price = cs[n - 1].close;
+  const lv = cl.filter(c => c.n >= 2).map(c => ({ price: c.sum / c.n, touches: c.n }));
+  return {
+    res: lv.filter(l => l.price > price).sort((a, b) => a.price - b.price).slice(0, 3),
+    sup: lv.filter(l => l.price <= price).sort((a, b) => b.price - a.price).slice(0, 3),
+  };
+}
+
 // ============================================================
 //  MOTORE DI SIMULAZIONE (conti virtuali)
 // ============================================================
@@ -402,12 +516,38 @@ function runEngine(st, candles, inds) {
   }
   const order = Object.fromEntries(COINS.map((c, k) => [c.sym, k]));
   queue.sort((a, b) => a.t - b.t || order[a.sym] - order[b.sym]);
-  for (const q of queue) {
-    processCandle(st, q.sym, candles[q.sym], inds[q.sym], q.i);
-    st.lastProcessed[q.sym] = q.t;
+  // prezzi di chiusura "al momento", per disegnare la curva dei conti
+  const px = {};
+  for (const { sym } of COINS) { const c = candles[sym] && findCandle(candles[sym], st.lastProcessed[sym]); if (c) px[sym] = c.close; }
+  let k = 0;
+  while (k < queue.length) {
+    const t = queue[k].t;
+    while (k < queue.length && queue[k].t === t) {
+      const q = queue[k++];
+      processCandle(st, q.sym, candles[q.sym], inds[q.sym], q.i);
+      st.lastProcessed[q.sym] = q.t;
+      px[q.sym] = candles[q.sym][q.i].close;
+    }
+    recordEquity(st, t, px);
   }
   if (st.history.length > HISTORY_KEEP) st.history = st.history.slice(-HISTORY_KEEP);
   return queue.length;
+}
+
+function findCandle(cs, t) {
+  let lo = 0, hi = cs.length - 1;
+  while (lo <= hi) { const m = (lo + hi) >> 1; if (cs[m].time === t) return cs[m]; if (cs[m].time < t) lo = m + 1; else hi = m - 1; }
+  return null;
+}
+function recordEquity(st, t, px) {
+  st.equity ??= [];
+  const r2 = x => Math.round(x * 100) / 100;
+  const pt = { t, v: STRATS.map(s => r2(equity(st.accounts[s.id], px))), b: r2(benchEquity(st, px)) };
+  const last = st.equity[st.equity.length - 1];
+  if (last && last.t === t) st.equity[st.equity.length - 1] = pt;
+  else if (!last || last.t < t) st.equity.push(pt);
+  // oltre 4000 punti si diradano i più vecchi, per non riempire la memoria del browser
+  if (st.equity.length > 4000) { const n = st.equity.length; st.equity = st.equity.filter((_, j) => j % 2 === 0 || j >= n - 500); }
 }
 
 function initBench(st, candles, idxFn) {
@@ -456,6 +596,8 @@ let candles = {}, inds = {};
 let selected = prefGet("coin", "BTCUSDT");
 let markerStrat = prefGet("markers", "all");
 let pollTimer = null, loadToken = 0, busy = false;
+let patternsSel = [], levelLines = [];
+const TOGGLES = ["tMA", "tBB", "tRSI", "tMACD", "tVOL", "tSR", "tPAT"];
 
 const $ = id => document.getElementById(id);
 const nf = (x, d = 2) => x.toLocaleString("it-IT", { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -494,7 +636,10 @@ function buildCharts() {
     rsi: line(cRSI, "#ab47bc", { lastValueVisible: true }),
     macd: line(cMACD, "#42a5f5"), signal: line(cMACD, "#ff7043"),
     hist: cMACD.addHistogramSeries({ priceLineVisible: false, lastValueVisible: false }),
+    vol: main.addHistogramSeries({ priceScaleId: "vol", priceFormat: { type: "volume" }, priceLineVisible: false, lastValueVisible: false }),
   };
+  main.priceScale("vol").applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
+  main.priceScale("right").applyOptions({ scaleMargins: { top: 0.06, bottom: 0.2 } });
   s.rsi.createPriceLine({ price: 70, color: "#ef5350", lineStyle: 2, lineWidth: 1, axisLabelVisible: false });
   s.rsi.createPriceLine({ price: 30, color: "#26a69a", lineStyle: 2, lineWidth: 1, axisLabelVisible: false });
   s.rsi.applyOptions({ autoscaleInfoProvider: () => ({ priceRange: { minValue: 0, maxValue: 100 } }) });
@@ -506,10 +651,72 @@ function buildCharts() {
     for (const o of all) if (o !== ch) o.timeScale().setVisibleLogicalRange(r);
     syncing = false;
   });
-  charts = { main, cRSI, cMACD, s };
+  // curva dei conti
+  const cEq = LW.createChart($("chartEquity"), { ...chartOpts, layout: { ...chartOpts.layout, attributionLogo: false }, rightPriceScale: { ...chartOpts.rightPriceScale, minimumWidth: 60 } });
+  const eqLine = (color, extra = {}) => cEq.addLineSeries({ color, lineWidth: 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, ...extra });
+  const eq = STRATS.map(st => eqLine(st.color));
+  const eqBench = eqLine("#8b94a3", { lineStyle: 2 });
+  eqBench.createPriceLine({ price: START_CAPITAL, color: "#3a414c", lineStyle: 1, lineWidth: 1, axisLabelVisible: false });
+
+  charts = { main, cRSI, cMACD, s, cEq, eq, eqBench };
+
+  // legenda con i valori della candela sotto il dito/mouse
+  main.subscribeCrosshairMove(p => renderLegend(p.time ? p.seriesData.get(s.candle) : null, p.time ? p.seriesData.get(s.vol) : null));
+  // tocco/clic su una candela: spiega i segni presenti
+  main.subscribeClick(p => { if (p.time) showInfo(p.time); });
+  let names = null;
+  main.timeScale().subscribeVisibleLogicalRangeChange(() => { const n = namesVisible(); if (n !== names) { names = n; renderMarkers(); } });
+}
+
+function renderLegend(c, v) {
+  const cs = candles[selected]; if (!cs?.length) return;
+  if (!c) { c = cs[cs.length - 1]; v = { value: c.volume }; }
+  const dec = coinOf(selected).dec, ch = (c.close / c.open - 1) * 100;
+  $("legend").innerHTML = `<b>${coinOf(selected).name}/USDT · ${interval}</b> &nbsp;${fmtTime(c.time)} &nbsp;Ap <b>${nf(c.open, dec)}</b> Max <b>${nf(c.high, dec)}</b> Min <b>${nf(c.low, dec)}</b> Ch <b class="${cls(ch)}">${nf(c.close, dec)} (${pct(ch)})</b>${v ? ` Vol <b>${nf(v.value, 0)}</b>` : ""}`;
+}
+
+function showInfo(t) {
+  const out = [];
+  for (const p of patternsSel.filter(p => p.time === t)) {
+    const P = PATTERNS[p.key];
+    out.push(`<p><b class="${P.bull ? "up" : "down"}">● ${P.name}</b> (${fmtTime(t)}): ${P.desc} Da solo non basta: va confermato dalla candela successiva e dal contesto.</p>`);
+  }
+  const label = { BUY: "Acquisto", SELL: "Vendita", STOP: "Stop loss" };
+  for (const h of (state?.history || []).filter(h => h.sym === selected && h.t === t)) {
+    const st = stratOf(h.s), why = h.side === "STOP" ? "il prezzo è sceso del 3% sotto quello di acquisto" : REASONS[h.s][h.side];
+    const res = h.pnl === undefined ? "" : `, risultato <span class="${cls(h.pnl)}">${h.pnl >= 0 ? "+" : ""}${eur(h.pnl)} (${pct(h.pnlPct)})</span>`;
+    out.push(`<p><b style="color:${st.color}">${h.side === "BUY" ? "▲" : "▼"} ${st.name}</b>: ${label[h.side]} a ${nf(h.price, coinOf(h.sym).dec)} perché ${why}${res}.</p>`);
+  }
+  $("info").innerHTML = out.length ? out.join("") : `Nessun segno sulla candela delle ${fmtTime(t)}. Tocca una freccia o un pallino.`;
+}
+
+// i nomi dei pattern si leggono solo con lo zoom ravvicinato (al massimo 90 candele visibili)
+function namesVisible() {
+  const r = charts?.main.timeScale().getVisibleLogicalRange();
+  return !!r && r.to - r.from <= 90;
+}
+
+function renderLevels() {
+  if (!charts) return;
+  for (const l of levelLines) charts.s.candle.removePriceLine(l);
+  levelLines = [];
+  const cs = candles[selected]; if (!cs || !$("tSR").checked) return;
+  const { res, sup } = findLevels(cs);
+  const add = (l, color, tag) => levelLines.push(charts.s.candle.createPriceLine({ price: l.price, color, lineWidth: 1, lineStyle: 0, axisLabelVisible: true, title: `${tag} (${l.touches} tocchi)` }));
+  res.forEach(l => add(l, "rgba(239,83,80,.6)", "R"));
+  sup.forEach(l => add(l, "rgba(38,166,154,.6)", "S"));
+}
+
+function renderEquity() {
+  if (!charts || !state) return;
+  const pts = state.equity || [];
+  charts.eq.forEach((ser, k) => ser.setData(pts.map(e => ({ time: e.t, value: e.v[k] }))));
+  charts.eqBench.setData(pts.map(e => ({ time: e.t, value: e.b })));
+  charts.cEq.timeScale().fitContent();
 }
 
 // i valori nulli diventano "spazi vuoti", così i tre grafici hanno lo stesso numero di barre
+const volBar = c => ({ time: c.time, value: c.volume, color: c.close >= c.open ? "rgba(38,166,154,.35)" : "rgba(239,83,80,.35)" });
 const ser = (cs, arr) => cs.map((c, i) => arr[i] === null ? { time: c.time } : { time: c.time, value: arr[i] });
 
 function renderChart(fit) {
@@ -523,17 +730,24 @@ function renderChart(fit) {
     s[k].setData(ser(cs, src));
   }
   s.hist.setData(cs.map((c, i) => I.hist[i] === null ? { time: c.time } : { time: c.time, value: I.hist[i], color: I.hist[i] >= 0 ? "rgba(38,166,154,.5)" : "rgba(239,83,80,.5)" }));
-  renderMarkers();
+  s.vol.setData(cs.map(volBar));
+  patternsSel = detectPatterns(cs);
+  renderLegend();
   applyToggles();
   if (fit) {
     const n = cs.length;
-    charts.main.timeScale().setVisibleLogicalRange({ from: Math.max(0, n - 150), to: n + 3 });
+    charts.main.timeScale().setVisibleLogicalRange({ from: Math.max(0, n - 120), to: n + 3 });
   }
 }
 
 function renderMarkers() {
   if (!charts || !state) return;
   const minT = candles[selected]?.[0]?.time ?? 0;
+  const showNames = namesVisible();
+  const pats = !$("tPAT").checked ? [] : patternsSel.filter(p => p.time >= minT).map(p => {
+    const P = PATTERNS[p.key];
+    return { time: p.time, position: P.bull ? "belowBar" : "aboveBar", shape: "circle", size: 0.6, color: P.bull ? "#81c784" : "#e57373", text: showNames ? P.name : "" };
+  });
   const ms = state.history
     .filter(h => h.sym === selected && h.t >= minT && (markerStrat === "all" || h.s === markerStrat))
     .map(h => {
@@ -544,6 +758,7 @@ function renderMarkers() {
         text: markerStrat === "all" ? "" : (buy ? "Compra" : h.side === "STOP" ? "Stop" : "Vendi"),
       };
     })
+    .concat(pats)
     .sort((a, b) => a.time - b.time);
   charts.s.candle.setMarkers(ms);
 }
@@ -554,9 +769,12 @@ function applyToggles() {
   const ma = $("tMA").checked, bb = $("tBB").checked;
   s.sma20.applyOptions({ visible: ma }); s.sma50.applyOptions({ visible: ma });
   for (const k of ["bbUp", "bbMid", "bbLo"]) s[k].applyOptions({ visible: bb });
+  s.vol.applyOptions({ visible: $("tVOL").checked });
   $("wrapRSI").style.display = $("tRSI").checked ? "" : "none";
   $("wrapMACD").style.display = $("tMACD").checked ? "" : "none";
-  for (const id of ["tMA", "tBB", "tRSI", "tMACD"]) prefSet(id, $(id).checked ? "1" : "0");
+  renderLevels();
+  renderMarkers();
+  for (const id of TOGGLES) prefSet(id, $(id).checked ? "1" : "0");
 }
 
 // ============================================================
@@ -619,7 +837,7 @@ function renderHistory() {
   }).join("");
 }
 
-function renderAll(fit) { renderTabs(); renderChart(fit); renderLeaderboard(); renderHistory(); }
+function renderAll(fit) { renderTabs(); renderChart(fit); renderLeaderboard(); renderHistory(); renderEquity(); }
 
 // ============================================================
 //  CARICAMENTO E AGGIORNAMENTO
@@ -656,6 +874,8 @@ async function start() {
     state = newState(interval);
     for (const { sym } of COINS) { const cs = candles[sym]; state.lastProcessed[sym] = cs[cs.length - 2].time; }
     initBench(state, candles, cs => cs.length - 2);
+    const px0 = {}; for (const { sym } of COINS) { const cs = candles[sym]; px0[sym] = cs[cs.length - 2].close; }
+    recordEquity(state, Math.max(...Object.values(state.lastProcessed)), px0);
   } else {
     // candele perse mentre la pagina era chiusa: se troppo vecchie, ripartiamo da dove abbiamo i dati
     for (const { sym } of COINS) {
@@ -697,7 +917,8 @@ async function poll() {
       if (runEngine(state, candles, inds)) saveState();
       renderAll(false);
     } else {
-      const cs = candles[selected]; if (cs?.length) charts?.s.candle.update(cs[cs.length - 1]);
+      const cs = candles[selected];
+      if (cs?.length && charts) { charts.s.candle.update(cs[cs.length - 1]); charts.s.vol.update(volBar(cs[cs.length - 1])); renderLegend(); }
       renderTabs(); renderLeaderboard();
     }
     setStatus("ok", `Live · aggiornato ${new Date().toLocaleTimeString("it-IT")}`);
@@ -738,15 +959,16 @@ function fillSelects() {
   $("histStrat").innerHTML = `<option value="all">Tutte le strategie</option>${so}`;
   $("histCoin").innerHTML = `<option value="all">Tutte le monete</option>` + COINS.map(c => `<option value="${c.sym}">${c.name}</option>`).join("");
   $("intervalSel").value = interval;
-  for (const id of ["tMA", "tBB", "tRSI", "tMACD"]) $(id).checked = prefGet(id, "1") === "1";
+  for (const id of TOGGLES) $(id).checked = prefGet(id, "1") === "1";
 }
 
 function wire() {
   $("tabs").addEventListener("click", e => {
     const b = e.target.closest(".tab"); if (!b) return;
     selected = b.dataset.sym; prefSet("coin", selected); renderTabs(); renderChart(true);
+    $("info").textContent = "Tocca un segno sul grafico (freccia o pallino) per leggere cosa significa.";
   });
-  for (const id of ["tMA", "tBB", "tRSI", "tMACD"]) $(id).addEventListener("change", applyToggles);
+  for (const id of TOGGLES) $(id).addEventListener("change", applyToggles);
   $("markerSel").addEventListener("change", e => { markerStrat = e.target.value; prefSet("markers", markerStrat); renderMarkers(); });
   $("histStrat").addEventListener("change", renderHistory);
   $("histCoin").addEventListener("change", renderHistory);

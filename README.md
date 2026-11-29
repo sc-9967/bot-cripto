@@ -14,6 +14,13 @@ Tutto il programma sta nel file `index.html`: si apre nel browser, senza install
 Regole comuni: commissione 0,1% per operazione, stop loss 3%, una posizione per moneta per strategia, ordini al prezzo di chiusura della candela.
 Riferimento: **compra e tieni** (1.000 € divisi sulle tre monete alla partenza).
 
+## Grafico
+- Candele con medie 20/50, bande di Bollinger e **volumi**; sotto, RSI e MACD
+- **Supporti (S) e resistenze (R)**: livelli dove il prezzo si è girato almeno 2 volte nelle ultime 300 candele
+- **Pattern a candela** (pallini): martello, stella cadente, inglobamento rialzista/ribassista, stella del mattino/della sera. Sono solo informativi, nessuna strategia li usa
+- **Frecce**: operazioni dei conti virtuali. Toccando una freccia o un pallino compare la spiegazione
+- **Andamento dei conti**: curva del saldo di ogni strategia confrontata con compra e tieni
+
 ## Da sapere
 - Il bot lavora **solo mentre la pagina è aperta**. Alla riapertura recupera da solo le candele perse (fino a circa 60 giorni).
 - I conti sono salvati **nel browser del dispositivo**: tablet e PC hanno conti separati. Se cancelli i dati del browser, i conti si azzerano: usa ogni tanto **Esporta** per fare un backup.
