@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Bot Cripto Candele</title>
-<meta name="description" content="Trading simulato su BTC, ETH e SOL con 6 strategie e conti virtuali.">
+<meta name="description" content="Trading simulato su BTC, ETH e SOL con 6 strategie (solo long e long + short) e conti virtuali.">
 <script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"></script>
 <style>
   :root {
@@ -96,6 +96,8 @@
   .tag.BUY { background: rgba(38,166,154,.15); color: var(--up); }
   .tag.SELL { background: rgba(239,83,80,.15); color: var(--down); }
   .tag.STOP { background: rgba(240,185,11,.15); color: var(--accent); }
+  .tag.SHORT { background: rgba(171,71,188,.18); color: #ce93d8; }
+  .tag.COVER { background: rgba(66,165,245,.18); color: #90caf9; }
   .empty { color: var(--muted); text-align: center; padding: 18px; }
 
   dialog { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius);
@@ -181,7 +183,7 @@
       <div class="note" id="lbNote"></div>
       <h2 style="margin-top:14px">Andamento dei conti</h2>
       <div id="chartEquity"></div>
-      <div class="note">Una linea per strategia (stessi colori della classifica); tratteggiata grigia = compra e tieni. Un punto per ogni candela chiusa.</div>
+      <div class="note">Una linea per strategia (stessi colori della classifica): continua = solo long, punteggiata = L+S; tratteggiata grigia = compra e tieni. Un punto per ogni candela chiusa.</div>
       <details>
         <summary>Regole delle strategie</summary>
         <ul>
@@ -191,6 +193,7 @@
           <li><b>Bollinger</b> (20, 2σ): compra quando la chiusura tocca la banda inferiore, vende alla superiore.</li>
           <li><b>Volumi + breakout</b>: compra quando la chiusura supera il massimo delle 20 candele precedenti con volume sopra la media delle 20 precedenti; vende quando la chiusura scende sotto il minimo delle 10 precedenti.</li>
           <li><b>Pattern a candela</b>: compra dopo un pattern rialzista (martello, inglobamento rialzista, stella del mattino); vende dopo uno ribassista (stella cadente, inglobamento ribassista, stella della sera). Sono i pallini sul grafico.</li>
+          <li><b>Versioni L+S</b> (long + short): stesse regole, ma il segnale di vendita, oltre a chiudere l'acquisto, apre uno <i>short</i> (guadagna se il prezzo scende); il segnale di acquisto chiude lo short e compra. Senza leva. Lo stop loss dello short scatta se il prezzo sale del 3%. In classifica "BTC↓" indica uno short aperto.</li>
           <li>Per tutte: ordini al prezzo di chiusura della candela, commissione 0,1% per operazione, stop loss 3%, una posizione per moneta. Ogni acquisto usa una quota uguale del contante libero (con 3 monete libere: 1/3).</li>
           <li><b>Compra e tieni</b>: riferimento: 1.000 € divisi in parti uguali sulle 3 monete al momento della partenza, mai venduti.</li>
         </ul>
@@ -237,7 +240,7 @@ const COINS = [
   { sym: "ETHUSDT", name: "ETH", dec: 2 },
   { sym: "SOLUSDT", name: "SOL", dec: 3 },
 ];
-const STRATS = [
+const BASE_STRATS = [
   { id: "ma",   name: "Medie mobili 20/50", color: "#42a5f5" },
   { id: "rsi",  name: "RSI 30/70",          color: "#ab47bc" },
   { id: "macd", name: "MACD",               color: "#ff7043" },
@@ -245,6 +248,15 @@ const STRATS = [
   { id: "brk",  name: "Volumi + breakout",  color: "#26c6da" },
   { id: "pat",  name: "Pattern a candela",  color: "#ec407a" },
 ];
+// per ogni strategia, una versione "long + short": stesso segnale, ma il segnale di vendita apre anche uno short (senza leva)
+const STRATS = [
+  ...BASE_STRATS,
+  ...BASE_STRATS.map(s => ({ ...s, id: s.id + "_ls", base: s.id, ls: true, name: s.name + " · L+S" })),
+];
+const baseOf = id => id.replace(/_ls$/, "");
+const SIDE_LABEL = { BUY: "Acquisto", SELL: "Vendita", SHORT: "Apertura short", COVER: "Chiusura short", STOP: "Stop loss" };
+// freccia in su = operazione che compra (acquisto o chiusura short)
+const isUpMove = h => h.side === "BUY" || h.side === "COVER" || (h.side === "STOP" && h.dir === "short");
 const START_CAPITAL = 1000;   // € per strategia
 const FEE = 0.001;            // 0,1% per operazione
 const STOP_LOSS = 0.03;       // 3%
@@ -480,7 +492,12 @@ function newState(interval) {
   return { version: 1, interval, createdAt: Date.now(), lastProcessed: {}, accounts, bench: null, history: [] };
 }
 
-function openPos(st, sid, sym, price, t) {
+// Valore attuale di una posizione (senza la commissione di chiusura).
+// Long: quantità × prezzo. Short (senza leva): importo iniziale + guadagno se il prezzo è sceso.
+function posValue(p, price) {
+  return p.dir === "short" ? p.qty * p.entry + p.qty * (p.entry - price) : p.qty * price;
+}
+function openPos(st, sid, sym, price, t, dir = "long") {
   const acc = st.accounts[sid];
   const free = COINS.length - Object.keys(acc.positions).length;
   const invest = acc.cash / free;
@@ -488,15 +505,15 @@ function openPos(st, sid, sym, price, t) {
   const fee = invest * FEE;
   const qty = (invest - fee) / price;
   acc.cash -= invest; acc.fees += fee;
-  acc.positions[sym] = { qty, entry: price, cost: invest, time: t };
-  st.history.push({ t, s: sid, sym, side: "BUY", price, qty, value: invest });
+  acc.positions[sym] = { qty, entry: price, cost: invest, time: t, ...(dir === "short" ? { dir } : {}) };
+  st.history.push({ t, s: sid, sym, side: dir === "short" ? "SHORT" : "BUY", price, qty, value: invest, ...(dir === "short" ? { dir } : {}) });
 }
 function closePos(st, sid, sym, price, t, side) {
   const acc = st.accounts[sid], p = acc.positions[sym];
-  const gross = p.qty * price, fee = gross * FEE, net = gross - fee, pnl = net - p.cost;
+  const gross = posValue(p, price), fee = p.qty * price * FEE, net = gross - fee, pnl = net - p.cost;
   acc.cash += net; acc.fees += fee; acc.trades++; if (pnl > 0) acc.wins++;
   delete acc.positions[sym];
-  st.history.push({ t, s: sid, sym, side, price, qty: p.qty, value: net, pnl, pnlPct: pnl / p.cost * 100 });
+  st.history.push({ t, s: sid, sym, side, price, qty: p.qty, value: net, pnl, pnlPct: pnl / p.cost * 100, ...(p.dir === "short" ? { dir: "short" } : {}) });
 }
 
 // Elabora UNA candela chiusa di una moneta, per tutte le strategie.
@@ -504,13 +521,23 @@ function processCandle(st, sym, cs, I, i) {
   const c = cs[i];
   for (const s of STRATS) {
     const acc = st.accounts[s.id], pos = acc.positions[sym];
-    const sig = SIGNALS[s.id](cs, I, i);
-    if (pos) {
+    const sig = SIGNALS[baseOf(s.id)](cs, I, i);
+    if (pos && pos.dir === "short") {
+      // short: lo stop scatta se il prezzo SALE del 3%
+      const stopPx = pos.entry * (1 + STOP_LOSS);
+      if (c.high >= stopPx) { closePos(st, s.id, sym, Math.max(c.open, stopPx), c.time, "STOP"); continue; }
+      if (sig === "buy") { closePos(st, s.id, sym, c.close, c.time, "COVER"); openPos(st, s.id, sym, c.close, c.time); }
+    } else if (pos) {
       const stopPx = pos.entry * (1 - STOP_LOSS);
       if (c.low <= stopPx) { closePos(st, s.id, sym, Math.min(c.open, stopPx), c.time, "STOP"); continue; }
-      if (sig === "sell") closePos(st, s.id, sym, c.close, c.time, "SELL");
+      if (sig === "sell") {
+        closePos(st, s.id, sym, c.close, c.time, "SELL");
+        if (s.ls) openPos(st, s.id, sym, c.close, c.time, "short");
+      }
     } else if (sig === "buy") {
       openPos(st, s.id, sym, c.close, c.time);
+    } else if (sig === "sell" && s.ls) {
+      openPos(st, s.id, sym, c.close, c.time, "short");
     }
   }
 }
@@ -573,7 +600,7 @@ function initBench(st, candles, idxFn) {
 
 function equity(acc, prices) {
   let e = acc.cash;
-  for (const [sym, p] of Object.entries(acc.positions)) e += p.qty * (prices[sym] ?? p.entry);
+  for (const [sym, p] of Object.entries(acc.positions)) e += posValue(p, prices[sym] ?? p.entry);
   return e;
 }
 function benchEquity(st, prices) {
@@ -664,7 +691,7 @@ function buildCharts() {
   // curva dei conti
   const cEq = LW.createChart($("chartEquity"), { ...chartOpts, layout: { ...chartOpts.layout, attributionLogo: false }, rightPriceScale: { ...chartOpts.rightPriceScale, minimumWidth: 60 } });
   const eqLine = (color, extra = {}) => cEq.addLineSeries({ color, lineWidth: 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, ...extra });
-  const eq = STRATS.map(st => eqLine(st.color));
+  const eq = STRATS.map(st => eqLine(st.color, st.ls ? { lineStyle: 1, lineWidth: 1 } : {}));
   const eqBench = eqLine("#8b94a3", { lineStyle: 2 });
   eqBench.createPriceLine({ price: START_CAPITAL, color: "#3a414c", lineStyle: 1, lineWidth: 1, axisLabelVisible: false });
 
@@ -691,14 +718,15 @@ function showInfo(t) {
     const P = PATTERNS[p.key];
     out.push(`<p><b class="${P.bull ? "up" : "down"}">● ${P.name}</b> (${fmtTime(t)}): ${P.desc} Da solo non basta: va confermato dalla candela successiva e dal contesto.</p>`);
   }
-  const label = { BUY: "Acquisto", SELL: "Vendita", STOP: "Stop loss" };
   for (const h of (state?.history || []).filter(h => h.sym === selected && h.t === t)) {
-    const st = stratOf(h.s), pt = patternsSel.find(p => p.time === h.t);
-    const why = h.side === "STOP" ? "il prezzo è sceso del 3% sotto quello di acquisto"
-      : h.s === "pat" ? `è comparso il pattern ${pt ? `"${PATTERNS[pt.key].name}"` : (h.side === "BUY" ? "rialzista" : "ribassista")}`
-      : REASONS[h.s][h.side];
+    const st = stratOf(h.s), pt = patternsSel.find(p => p.time === h.t), base = baseOf(h.s);
+    const sigSide = isUpMove(h) ? "BUY" : "SELL";    // l'apertura short nasce da un segnale di vendita, la chiusura da uno di acquisto
+    const why = h.side === "STOP"
+        ? (h.dir === "short" ? "il prezzo è salito del 3% sopra quello di apertura dello short" : "il prezzo è sceso del 3% sotto quello di acquisto")
+      : base === "pat" ? `è comparso il pattern ${pt ? `"${PATTERNS[pt.key].name}"` : (sigSide === "BUY" ? "rialzista" : "ribassista")}`
+      : REASONS[base][sigSide];
     const res = h.pnl === undefined ? "" : `, risultato <span class="${cls(h.pnl)}">${h.pnl >= 0 ? "+" : ""}${eur(h.pnl)} (${pct(h.pnlPct)})</span>`;
-    out.push(`<p><b style="color:${st.color}">${h.side === "BUY" ? "▲" : "▼"} ${st.name}</b>: ${label[h.side]} a ${nf(h.price, coinOf(h.sym).dec)} perché ${why}${res}.</p>`);
+    out.push(`<p><b style="color:${st.color}">${isUpMove(h) ? "▲" : "▼"} ${st.name}</b>: ${SIDE_LABEL[h.side]}${h.side === "STOP" && h.dir === "short" ? " (short)" : ""} a ${nf(h.price, coinOf(h.sym).dec)} perché ${why}${res}.</p>`);
   }
   $("info").innerHTML = out.length ? out.join("") : `Nessun segno sulla candela delle ${fmtTime(t)}. Tocca una freccia o un pallino.`;
 }
@@ -765,11 +793,12 @@ function renderMarkers() {
   const ms = state.history
     .filter(h => h.sym === selected && h.t >= minT && (markerStrat === "all" || h.s === markerStrat))
     .map(h => {
-      const st = stratOf(h.s), buy = h.side === "BUY";
+      const st = stratOf(h.s), up = isUpMove(h);
+      const txt = { BUY: "Compra", SELL: "Vendi", SHORT: "Short", COVER: "Chiudi short", STOP: "Stop" };
       return {
-        time: h.t, position: buy ? "belowBar" : "aboveBar", shape: buy ? "arrowUp" : "arrowDown",
-        color: markerStrat === "all" ? st.color : (buy ? "#26a69a" : h.side === "STOP" ? "#f0b90b" : "#ef5350"),
-        text: markerStrat === "all" ? "" : (buy ? "Compra" : h.side === "STOP" ? "Stop" : "Vendi"),
+        time: h.t, position: up ? "belowBar" : "aboveBar", shape: up ? "arrowUp" : "arrowDown",
+        color: markerStrat === "all" ? st.color : (h.side === "STOP" ? "#f0b90b" : up ? "#26a69a" : "#ef5350"),
+        text: markerStrat === "all" ? "" : txt[h.side],
       };
     })
     .concat(pats)
@@ -820,7 +849,7 @@ function renderLeaderboard() {
     return { s, a, e, p: (e / START_CAPITAL - 1) * 100 };
   }).sort((x, y) => y.e - x.e);
   $("lbBody").innerHTML = rows.map((r, k) => {
-    const open = Object.keys(r.a.positions).map(sym => coinOf(sym).name).join(" ");
+    const open = Object.entries(r.a.positions).map(([sym, p]) => coinOf(sym).name + (p.dir === "short" ? "↓" : "")).join(" ");
     // una strategia partita dopo le altre si confronta con compra e tieni dallo stesso giorno
     let beats = r.e > be, since = "";
     if (r.a.since) {
@@ -846,7 +875,7 @@ function renderHistory() {
   const fs = $("histStrat").value, fc = $("histCoin").value;
   const list = state.history.filter(h => (fs === "all" || h.s === fs) && (fc === "all" || h.sym === fc)).slice(-500).reverse();
   if (!list.length) { $("histBody").innerHTML = `<tr><td colspan="7" class="empty">Nessuna operazione ancora. Le strategie operano solo alla chiusura di ogni candela, quando si verifica il loro segnale.</td></tr>`; return; }
-  const label = { BUY: "Acquisto", SELL: "Vendita", STOP: "Stop loss" };
+  const label = SIDE_LABEL;
   $("histBody").innerHTML = list.map(h => {
     const c = coinOf(h.sym), s = stratOf(h.s);
     const res = h.pnl === undefined ? "" : `<span class="${cls(h.pnl)}">${h.pnl >= 0 ? "+" : ""}${eur(h.pnl)} (${pct(h.pnlPct)})</span>`;

@@ -12,6 +12,10 @@ Tutto il programma sta nel file `index.html`: si apre nel browser, senza install
 5. **Volumi + breakout**: compra se la chiusura rompe il massimo delle 20 candele precedenti con volume sopra la media; vende se la chiusura scende sotto il minimo delle 10 precedenti
 6. **Pattern a candela**: compra dopo un pattern rialzista (martello, inglobamento rialzista, stella del mattino), vende dopo uno ribassista (stella cadente, inglobamento ribassista, stella della sera)
 
+Ogni strategia esiste in due versioni con conti separati:
+- **solo long**: compra e poi vende, guadagna solo se il prezzo sale
+- **L+S (long + short)**: il segnale di vendita apre anche uno short (guadagna se il prezzo scende), il segnale di acquisto lo chiude e ricompra. Senza leva; lo stop loss dello short scatta se il prezzo sale del 3%
+
 Regole comuni: commissione 0,1% per operazione, stop loss 3%, una posizione per moneta per strategia, ordini al prezzo di chiusura della candela.
 Riferimento: **compra e tieni** (1.000 € divisi sulle tre monete alla partenza).
 
