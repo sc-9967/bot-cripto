@@ -29,7 +29,8 @@ Riferimento: **compra e tieni** (1.000 € divisi sulle tre monete alla partenza
 ## Analisi combinata (solo statistiche, non tocca i conti)
 Per le 6 strategie di base, sul periodo scelto (7, 14, 30 o 60 giorni):
 - **Gruppi di strategie**: per ogni coppia, terna, gruppo da 4 o da 5 strategie, quante volte sono state d'accordo (tutte rialziste o tutte ribassiste) e quante volte il prezzo è poi andato davvero in quella direzione dopo 1, 4 e 24 ore. Esempio: d'accordo 50 volte, avverate 30, quindi 60%
-- **Regge?**: il gruppo ha almeno il 60% sia nella prima sia nella seconda metà del periodo (filtro contro i risultati dovuti al caso)
+- **Vantaggio**: percentuale del gruppo meno quante volte il prezzo va comunque in quella direzione (riferimento). I gruppi sono ordinati per vantaggio
+- **Regge?**: vantaggio di almeno 5 punti sia nella prima sia nella seconda metà del periodo (filtro contro i risultati dovuti al caso)
 - **Adesso**: per ogni moneta, i gruppi d'accordo in questo momento con il loro storico
 - **Quante strategie d'accordo** (qualsiasi) e **coppie** che la pensano allo stesso modo
 
