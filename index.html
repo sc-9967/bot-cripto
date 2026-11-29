@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Bot Cripto Candele</title>
-<meta name="description" content="Trading simulato su BTC, ETH e SOL con 5 strategie e conti virtuali.">
+<meta name="description" content="Trading simulato su BTC, ETH e SOL con 6 strategie e conti virtuali.">
 <script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"></script>
 <style>
   :root {
@@ -153,7 +153,7 @@
           <dt>▲ ▼ Frecce</dt>
           <dd>Operazioni dei conti virtuali: freccia in su = acquisto, freccia in giù = vendita o stop loss. Con "Operazioni di: tutte" il colore indica la strategia.</dd>
           <dt>● Pallini con nome</dt>
-          <dd>Pattern a candela riconosciuti automaticamente. Verde sotto la candela = possibile rialzo, rosso sopra = possibile ribasso. Sono solo indicazioni: nessuna strategia li usa per comprare o vendere.</dd>
+          <dd>Pattern a candela riconosciuti automaticamente. Verde sotto la candela = possibile rialzo, rosso sopra = possibile ribasso. La strategia "Pattern a candela" compra dopo quelli verdi e vende dopo quelli rossi; le altre strategie li ignorano.</dd>
           <dt>Linee orizzontali R e S</dt>
           <dd>Resistenze (R, rosse, sopra il prezzo) e supporti (S, verdi, sotto il prezzo): livelli dove il prezzo si è girato almeno due volte nelle ultime 300 candele. Spesso il prezzo rallenta o rimbalza lì.</dd>
           <dt>Martello</dt>
@@ -190,6 +190,7 @@
           <li><b>MACD</b> (12/26/9): compra quando la linea MACD supera la linea segnale, vende al contrario.</li>
           <li><b>Bollinger</b> (20, 2σ): compra quando la chiusura tocca la banda inferiore, vende alla superiore.</li>
           <li><b>Volumi + breakout</b>: compra quando la chiusura supera il massimo delle 20 candele precedenti con volume sopra la media delle 20 precedenti; vende quando la chiusura scende sotto il minimo delle 10 precedenti.</li>
+          <li><b>Pattern a candela</b>: compra dopo un pattern rialzista (martello, inglobamento rialzista, stella del mattino); vende dopo uno ribassista (stella cadente, inglobamento ribassista, stella della sera). Sono i pallini sul grafico.</li>
           <li>Per tutte: ordini al prezzo di chiusura della candela, commissione 0,1% per operazione, stop loss 3%, una posizione per moneta. Ogni acquisto usa una quota uguale del contante libero (con 3 monete libere: 1/3).</li>
           <li><b>Compra e tieni</b>: riferimento: 1.000 € divisi in parti uguali sulle 3 monete al momento della partenza, mai venduti.</li>
         </ul>
@@ -242,6 +243,7 @@ const STRATS = [
   { id: "macd", name: "MACD",               color: "#ff7043" },
   { id: "boll", name: "Bande di Bollinger", color: "#8d6e63" },
   { id: "brk",  name: "Volumi + breakout",  color: "#26c6da" },
+  { id: "pat",  name: "Pattern a candela",  color: "#ec407a" },
 ];
 const START_CAPITAL = 1000;   // € per strategia
 const FEE = 0.001;            // 0,1% per operazione
@@ -365,6 +367,7 @@ function computeIndicators(cs) {
     hi20: prevExtreme(cs.map(c => c.high), 20, Math.max),
     lo10: prevExtreme(cs.map(c => c.low), 10, Math.min),
     vol20: prevAvg(cs.map(c => c.volume), 20),
+    pat: patternArray(cs),
   };
 }
 
@@ -378,6 +381,7 @@ const SIGNALS = {
   rsi:  (c, I, i) => I.rsi[i] === null ? null : I.rsi[i] < 30 ? "buy" : I.rsi[i] > 70 ? "sell" : null,
   macd: (c, I, i) => crossUp(I.macd, I.signal, i) ? "buy" : crossDown(I.macd, I.signal, i) ? "sell" : null,
   boll: (c, I, i) => I.bbLo[i] === null ? null : c[i].close <= I.bbLo[i] ? "buy" : c[i].close >= I.bbUp[i] ? "sell" : null,
+  pat:  (c, I, i) => !I.pat[i] ? null : PATTERNS[I.pat[i]].bull ? "buy" : "sell",
   brk:  (c, I, i) => {
     if (I.hi20[i] === null || I.vol20[i] === null) return null;
     if (c[i].close > I.hi20[i] && c[i].volume > I.vol20[i]) return "buy";
@@ -425,9 +429,15 @@ function detectPatterns(cs) {
     else if (green(p) && red(c) && c.open >= p.close && c.close <= p.open && b > body(p) && b >= ab * 0.8 && up(i - 1)) key = "engBear";
     else if (r >= ar * 0.8 && loW >= 2 * Math.max(b, r * 0.05) && upW <= r * 0.15 && down(i - 1)) key = "hammer";
     else if (r >= ar * 0.8 && upW >= 2 * Math.max(b, r * 0.05) && loW <= r * 0.15 && up(i - 1)) key = "star";
-    if (key) out.push({ time: c.time, key });
+    if (key) out.push({ i, time: c.time, key });
   }
   return out;
+}
+// stessi pattern, allineati alle candele (serve alla strategia)
+function patternArray(cs) {
+  const a = new Array(cs.length).fill(null);
+  for (const p of detectPatterns(cs)) a[p.i] = p.key;
+  return a;
 }
 
 // Supporti e resistenze: massimi/minimi locali delle ultime 300 candele,
@@ -683,7 +693,10 @@ function showInfo(t) {
   }
   const label = { BUY: "Acquisto", SELL: "Vendita", STOP: "Stop loss" };
   for (const h of (state?.history || []).filter(h => h.sym === selected && h.t === t)) {
-    const st = stratOf(h.s), why = h.side === "STOP" ? "il prezzo è sceso del 3% sotto quello di acquisto" : REASONS[h.s][h.side];
+    const st = stratOf(h.s), pt = patternsSel.find(p => p.time === h.t);
+    const why = h.side === "STOP" ? "il prezzo è sceso del 3% sotto quello di acquisto"
+      : h.s === "pat" ? `è comparso il pattern ${pt ? `"${PATTERNS[pt.key].name}"` : (h.side === "BUY" ? "rialzista" : "ribassista")}`
+      : REASONS[h.s][h.side];
     const res = h.pnl === undefined ? "" : `, risultato <span class="${cls(h.pnl)}">${h.pnl >= 0 ? "+" : ""}${eur(h.pnl)} (${pct(h.pnlPct)})</span>`;
     out.push(`<p><b style="color:${st.color}">${h.side === "BUY" ? "▲" : "▼"} ${st.name}</b>: ${label[h.side]} a ${nf(h.price, coinOf(h.sym).dec)} perché ${why}${res}.</p>`);
   }
@@ -710,7 +723,8 @@ function renderLevels() {
 function renderEquity() {
   if (!charts || !state) return;
   const pts = state.equity || [];
-  charts.eq.forEach((ser, k) => ser.setData(pts.map(e => ({ time: e.t, value: e.v[k] }))));
+  // le strategie aggiunte dopo hanno la curva solo dal giorno in cui sono partite
+  charts.eq.forEach((ser, k) => ser.setData(pts.filter(e => e.v[k] != null).map(e => ({ time: e.t, value: e.v[k] }))));
   charts.eqBench.setData(pts.map(e => ({ time: e.t, value: e.b })));
   charts.cEq.timeScale().fitContent();
 }
@@ -807,11 +821,17 @@ function renderLeaderboard() {
   }).sort((x, y) => y.e - x.e);
   $("lbBody").innerHTML = rows.map((r, k) => {
     const open = Object.keys(r.a.positions).map(sym => coinOf(sym).name).join(" ");
-    const beats = r.e > be;
+    // una strategia partita dopo le altre si confronta con compra e tieni dallo stesso giorno
+    let beats = r.e > be, since = "";
+    if (r.a.since) {
+      const b0 = (state.equity || []).find(e => e.t >= r.a.since)?.b ?? be;
+      beats = r.e / START_CAPITAL > be / b0;
+      since = `<span class="pos">· attiva dal ${fmtTime(r.a.since)}</span> `;
+    }
     return `<tr>
       <td><div class="sname"><i style="background:${r.s.color}"></i><span>${k + 1}. ${r.s.name}</span></div>
         <div style="margin-top:2px">${beats ? '<span class="badge win">batte compra e tieni</span>' : '<span class="badge">sotto compra e tieni</span>'}
-        ${open ? `<span class="pos">· aperte: ${open}</span>` : ""}</div></td>
+        ${since}${open ? `<span class="pos">· aperte: ${open}</span>` : ""}</div></td>
       <td>${eur(r.e)}</td><td class="${cls(r.p)}">${pct(r.p)}</td>
       <td>${r.a.trades}</td><td>${r.a.trades ? Math.round(r.a.wins / r.a.trades * 100) + "%" : "—"}</td>
     </tr>`;
@@ -847,6 +867,11 @@ async function start() {
   clearTimeout(pollTimer);
   setStatus("", `Scarico le candele da ${interval}…`);
   state = loadState(interval);
+  if (state) {
+    // conti salvati prima che esistesse una strategia: la si aggiunge con 1.000 € da adesso
+    const now0 = Math.max(0, ...Object.values(state.lastProcessed));
+    for (const s of STRATS) if (!state.accounts[s.id]) state.accounts[s.id] = { cash: START_CAPITAL, positions: {}, trades: 0, wins: 0, fees: 0, since: now0 };
+  }
   const step = INTERVAL_MS[interval], now = Date.now();
   const minFrom = now - MAX_CATCHUP_DAYS * 864e5;
   let from = now - 1000 * step;           // ultime 1000 candele per il grafico

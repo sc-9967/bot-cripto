@@ -1,6 +1,6 @@
 # Bot Cripto Candele
 
-Cruscotto che legge in tempo reale le candele di **BTC, ETH e SOL** (API pubblica di Binance) e fa **trading simulato** con 5 strategie, ognuna con un conto virtuale da 1.000 €.
+Cruscotto che legge in tempo reale le candele di **BTC, ETH e SOL** (API pubblica di Binance) e fa **trading simulato** con 6 strategie, ognuna con un conto virtuale da 1.000 €.
 
 Tutto il programma sta nel file `index.html`: si apre nel browser, senza installare nulla.
 
@@ -10,6 +10,7 @@ Tutto il programma sta nel file `index.html`: si apre nel browser, senza install
 3. **MACD 12/26/9**: compra quando il MACD supera la linea segnale, vende al contrario
 4. **Bande di Bollinger 20/2**: compra alla banda inferiore, vende alla superiore
 5. **Volumi + breakout**: compra se la chiusura rompe il massimo delle 20 candele precedenti con volume sopra la media; vende se la chiusura scende sotto il minimo delle 10 precedenti
+6. **Pattern a candela**: compra dopo un pattern rialzista (martello, inglobamento rialzista, stella del mattino), vende dopo uno ribassista (stella cadente, inglobamento ribassista, stella della sera)
 
 Regole comuni: commissione 0,1% per operazione, stop loss 3%, una posizione per moneta per strategia, ordini al prezzo di chiusura della candela.
 Riferimento: **compra e tieni** (1.000 € divisi sulle tre monete alla partenza).
@@ -17,7 +18,7 @@ Riferimento: **compra e tieni** (1.000 € divisi sulle tre monete alla partenza
 ## Grafico
 - Candele con medie 20/50, bande di Bollinger e **volumi**; sotto, RSI e MACD
 - **Supporti (S) e resistenze (R)**: livelli dove il prezzo si è girato almeno 2 volte nelle ultime 300 candele
-- **Pattern a candela** (pallini): martello, stella cadente, inglobamento rialzista/ribassista, stella del mattino/della sera. Sono solo informativi, nessuna strategia li usa
+- **Pattern a candela** (pallini): martello, stella cadente, inglobamento rialzista/ribassista, stella del mattino/della sera. Li usa solo la strategia 6
 - **Frecce**: operazioni dei conti virtuali. Toccando una freccia o un pallino compare la spiegazione
 - **Andamento dei conti**: curva del saldo di ogni strategia confrontata con compra e tieni
 
