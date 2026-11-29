@@ -90,6 +90,14 @@
   .badge.win { color: var(--up); border-color: var(--up); }
   .pos { font-size: 11px; color: var(--accent); }
   .scroll { overflow-x: auto; }
+  .panel h3 { font-size: 13px; margin: 16px 0 6px; color: var(--text); font-weight: 600; }
+  .an-now { display: grid; gap: 8px; }
+  .an-card { background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-size: 13px; color: var(--muted); }
+  .an-card b { color: var(--text); }
+  td.hi { color: var(--up); font-weight: 700; }
+  td.lo { color: var(--muted); opacity: .55; }
+  td.mx-hi { background: rgba(38,166,154,.22); color: var(--text); font-weight: 600; }
+  td.mx-na { color: var(--line); }
   .note { font-size: 12px; color: var(--muted); margin-top: 8px; }
 
   .hist-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
@@ -222,6 +230,43 @@
       </table>
     </div>
     <div class="note">Simulazione: nessun ordine reale. 1 USDT è trattato come 1 € (il cambio non è considerato). Il bot lavora solo mentre la pagina è aperta; alla riapertura recupera da solo le candele perse (fino a circa 60 giorni). Grafici: <a href="https://www.tradingview.com/lightweight-charts/" target="_blank" rel="noopener" style="color:inherit">TradingView Lightweight Charts</a>.</div>
+  </section>
+
+  <section class="panel" style="margin-top:12px">
+    <div class="hist-head">
+      <h2>Analisi combinata delle strategie</h2>
+      <div class="ctrl">
+        <select id="anCoin"></select>
+        <button class="btn" id="btnAn">Aggiorna analisi</button>
+      </div>
+    </div>
+    <div class="note" id="anStatus" style="margin-top:0">Solo statistiche: questa sezione non tocca i conti.</div>
+
+    <h3>Adesso</h3>
+    <div class="an-now" id="anNow"></div>
+
+    <h3>Quando le strategie sono d'accordo, che cosa ha fatto il prezzo dopo?</h3>
+    <div class="scroll">
+      <table>
+        <thead><tr><th>Situazione</th><th title="Candele in cui la situazione era vera">Candele</th><th title="Quante volte la situazione è iniziata (candele consecutive contano una volta)">Episodi</th><th>Ha avuto ragione<br>dopo 1 ora</th><th>dopo 4 ore</th><th>dopo 24 ore</th><th>Variazione media<br>dopo 4 ore</th></tr></thead>
+        <tbody id="anBody"></tbody>
+      </table>
+    </div>
+
+    <h3>Quanto spesso due strategie la pensano allo stesso modo</h3>
+    <div class="scroll"><table id="anMatrix"></table></div>
+
+    <details>
+      <summary>Come leggere questa analisi</summary>
+      <ul>
+        <li><b>Opinione di una strategia</b>: è rialzista se il suo ultimo segnale è stato di acquisto, ribassista se è stato di vendita. Gli stop loss non contano. Si usano le 6 strategie di base (le versioni L+S hanno gli stessi segnali).</li>
+        <li><b>Ha avuto ragione</b>: con strategie rialziste, percentuale di volte in cui il prezzo era più alto dopo 1, 4 o 24 ore; con strategie ribassiste, percentuale di volte in cui era più basso.</li>
+        <li><b>Riferimento</b>: le ultime due righe dicono quante volte il prezzo è salito o sceso in generale, in qualsiasi momento. Un 60% vale qualcosa solo se il riferimento è chiaramente più basso.</li>
+        <li><b>Verde</b> = 70% o più con almeno 20 episodi. <b>Grigio</b> = meno di 20 episodi: troppo pochi per fidarsi.</li>
+        <li><b>Tabella delle coppie</b>: percentuale di candele in cui due strategie avevano la stessa opinione (verde se 70% o più). Due strategie quasi sempre d'accordo non si confermano a vicenda: dicono la stessa cosa due volte.</li>
+        <li>Calcolata sugli ultimi 30 giorni con l'intervallo di candele scelto in alto, a ogni apertura e poi ogni ora mentre la pagina è aperta. Il passato non garantisce il futuro.</li>
+      </ul>
+    </details>
   </section>
 </div>
 
@@ -961,6 +1006,7 @@ async function start() {
   renderAll(true);
   setStatus("ok", `Live · ${n ? `recuperate ${n} candele${gapNote} · ` : ""}aggiornato ${new Date().toLocaleTimeString("it-IT")}`);
   schedulePoll();
+  runAnalysis();
 }
 
 function schedulePoll() { clearTimeout(pollTimer); pollTimer = setTimeout(poll, POLL_MS); }
@@ -1023,6 +1069,145 @@ function backtest() {
 }
 
 // ============================================================
+//  ANALISI COMBINATA (solo statistiche: non tocca i conti)
+// ============================================================
+const AN_DAYS = 30;
+const AN_HOURS = [1, 4, 24];
+const AN_MIN_EP = 20;            // sotto questo numero di episodi il dato è poco affidabile
+const SHORT = { ma: "Medie", rsi: "RSI", macd: "MACD", boll: "Bollinger", brk: "Breakout", pat: "Pattern" };
+let anData = null, anBusy = false;
+
+async function runAnalysis() {
+  if (anBusy) return;
+  anBusy = true;
+  const iv = interval, step = INTERVAL_MS[iv];
+  $("anStatus").textContent = "Calcolo dell'analisi in corso…";
+  try {
+    const from = Date.now() - AN_DAYS * 864e5 - (WARMUP + 10) * step;
+    const res = await Promise.all(COINS.map(c => loadHistory(c.sym, iv, from)));
+    if (iv !== interval) return;
+    const startT = Date.now() / 1000 - AN_DAYS * 86400;
+    const per = {};
+    COINS.forEach((c, k) => {
+      const cs = res[k], I = computeIndicators(cs);
+      // opinione di ogni strategia a ogni candela: +1 rialzista, -1 ribassista, 0 nessun segnale ancora
+      const ops = BASE_STRATS.map(st => {
+        const a = new Int8Array(cs.length); let cur = 0;
+        for (let i = WARMUP; i < cs.length - 1; i++) {
+          const sg = SIGNALS[st.id](cs, I, i);
+          if (sg === "buy") cur = 1; else if (sg === "sell") cur = -1;
+          a[i] = cur;
+        }
+        return a;
+      });
+      const first = Math.max(WARMUP, cs.findIndex(x => x.time >= startT));
+      per[c.sym] = { cs, ops, first, last: cs.length - 2 };   // last = ultima candela chiusa
+    });
+    anData = { per, iv, at: new Date(), hBars: AN_HOURS.map(h => Math.max(1, Math.round(h * 36e5 / step))) };
+    renderAnalysis();
+  } catch (e) {
+    $("anStatus").textContent = "Analisi non riuscita: Binance non raggiungibile. Riprova con \"Aggiorna analisi\".";
+  } finally { anBusy = false; }
+}
+
+function anConditions() {
+  const n = BASE_STRATS.length;
+  return [
+    { label: `${n} su ${n} rialziste`, dir: 1, f: (b, r) => b === n },
+    { label: `almeno ${n - 1} rialziste`, dir: 1, f: (b, r) => b >= n - 1 },
+    { label: `almeno ${n - 2} rialziste`, dir: 1, f: (b, r) => b >= n - 2 },
+    { label: `almeno ${n - 2} ribassiste`, dir: -1, f: (b, r) => r >= n - 2 },
+    { label: `almeno ${n - 1} ribassiste`, dir: -1, f: (b, r) => r >= n - 1 },
+    { label: `${n} su ${n} ribassiste`, dir: -1, f: (b, r) => r === n },
+    { label: "Riferimento: prezzo salito", dir: 1, ref: true, f: () => true },
+    { label: "Riferimento: prezzo sceso", dir: -1, ref: true, f: () => true },
+  ];
+}
+
+function countsAt(d, i) {
+  let b = 0, r = 0;
+  for (const a of d.ops) { if (a[i] > 0) b++; else if (a[i] < 0) r++; }
+  return { b, r };
+}
+
+function anStats(cond, syms) {
+  const H = anData.hBars, out = { n: 0, ep: 0, good: H.map(() => 0), tot: H.map(() => 0), sum4: 0, n4: 0 };
+  for (const sym of syms) {
+    const d = anData.per[sym], c = d.cs; let prev = false;
+    for (let i = d.first; i <= d.last; i++) {
+      const { b, r } = countsAt(d, i), ok = cond.f(b, r);
+      if (ok) {
+        out.n++; if (!prev) out.ep++;
+        H.forEach((h, k) => {
+          if (i + h > d.last) return;
+          const ch = c[i + h].close / c[i].close - 1;
+          out.tot[k]++; if (ch * cond.dir > 0) out.good[k]++;
+          if (k === 1) { out.sum4 += ch; out.n4++; }
+        });
+      }
+      prev = ok;
+    }
+  }
+  return out;
+}
+
+function renderAnalysis() {
+  if (!anData) return;
+  const sel = $("anCoin").value, syms = sel === "all" ? COINS.map(c => c.sym) : [sel];
+  const conds = anConditions(), stats = conds.map(c => anStats(c, syms));
+  const cell = (st, k, ref) => {
+    if (!st.tot[k]) return `<td class="lo">—</td>`;
+    const p = st.good[k] / st.tot[k] * 100;
+    const c = ref ? "" : st.ep < AN_MIN_EP ? "lo" : p >= 70 ? "hi" : "";
+    return `<td class="${c}">${Math.round(p)}%</td>`;
+  };
+  $("anBody").innerHTML = conds.map((c, j) => {
+    const st = stats[j], avg = st.n4 ? st.sum4 / st.n4 * 100 : null;
+    return `<tr${c.ref ? ' class="bench"' : ""}><td>${c.label}</td><td>${st.n}</td><td>${c.ref ? "—" : st.ep}</td>
+      ${AN_HOURS.map((_, k) => cell(st, k, c.ref)).join("")}
+      <td class="${avg === null ? "lo" : cls(avg)}">${avg === null ? "—" : pct(avg)}</td></tr>`;
+  }).join("");
+
+  // matrice: % di candele con la stessa opinione (contano solo le candele in cui entrambe hanno un'opinione)
+  const B = BASE_STRATS;
+  let mx = `<thead><tr><th></th>${B.map(s => `<th>${SHORT[s.id]}</th>`).join("")}</tr></thead><tbody>`;
+  for (let x = 0; x < B.length; x++) {
+    mx += `<tr><td><div class="sname"><i style="background:${B[x].color}"></i>${SHORT[B[x].id]}</div></td>`;
+    for (let y = 0; y < B.length; y++) {
+      if (x === y) { mx += `<td class="mx-na">—</td>`; continue; }
+      let same = 0, tot = 0;
+      for (const sym of syms) {
+        const d = anData.per[sym], a = d.ops[x], b = d.ops[y];
+        for (let i = d.first; i <= d.last; i++) if (a[i] && b[i]) { tot++; if (a[i] === b[i]) same++; }
+      }
+      const p = tot ? same / tot * 100 : null;
+      mx += `<td class="${p !== null && p >= 70 ? "mx-hi" : ""}">${p === null ? "—" : Math.round(p) + "%"}</td>`;
+    }
+    mx += `</tr>`;
+  }
+  $("anMatrix").innerHTML = mx + "</tbody>";
+
+  // situazione attuale, moneta per moneta, con la statistica corrispondente
+  $("anNow").innerHTML = COINS.map(c => {
+    const d = anData.per[c.sym], i = d.last, { b, r } = countsAt(d, i);
+    const bulls = BASE_STRATS.filter((_, k) => d.ops[k][i] > 0).map(s => SHORT[s.id]);
+    const bears = BASE_STRATS.filter((_, k) => d.ops[k][i] < 0).map(s => SHORT[s.id]);
+    const match = conds.find(cd => !cd.ref && cd.f(b, r));
+    let txt = "Nessuna maggioranza netta: le strategie sono divise.";
+    if (match) {
+      const st = anStats(match, [c.sym]), k = 1;
+      const p = st.tot[k] ? Math.round(st.good[k] / st.tot[k] * 100) : null;
+      const ref = anStats(conds[match.dir > 0 ? 6 : 7], [c.sym]), pr = ref.tot[k] ? Math.round(ref.good[k] / ref.tot[k] * 100) : null;
+      txt = p === null ? `Situazione "${match.label}": nessun caso passato da confrontare.`
+        : `Situazione "<b>${match.label}</b>": negli ultimi ${AN_DAYS} giorni su ${c.name}, il prezzo è andato nella direzione prevista dopo 4 ore nel <b>${p}%</b> dei casi (${st.ep} episodi; in generale ${match.dir > 0 ? "sale" : "scende"} nel ${pr}% dei casi).${st.ep < AN_MIN_EP ? " Pochi episodi: dato poco affidabile." : ""}`;
+    }
+    return `<div class="an-card"><b>${c.name}</b> · rialziste ${b} (${bulls.join(", ") || "—"}) · ribassiste ${r} (${bears.join(", ") || "—"})<br>${txt}</div>`;
+  }).join("");
+
+  $("anStatus").textContent = `Ultimi ${AN_DAYS} giorni, candele da ${anData.iv}. Aggiornata alle ${anData.at.toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" })}; si aggiorna da sola ogni ora mentre la pagina è aperta. Solo statistiche: non tocca i conti.`;
+}
+
+// ============================================================
 //  EVENTI
 // ============================================================
 function fillSelects() {
@@ -1032,6 +1217,7 @@ function fillSelects() {
   $("histStrat").innerHTML = `<option value="all">Tutte le strategie</option>${so}`;
   $("histCoin").innerHTML = `<option value="all">Tutte le monete</option>` + COINS.map(c => `<option value="${c.sym}">${c.name}</option>`).join("");
   $("intervalSel").value = interval;
+  $("anCoin").innerHTML = `<option value="all">Tutte le monete</option>` + COINS.map(c => `<option value="${c.sym}">${c.name}</option>`).join("");
   for (const id of TOGGLES) $(id).checked = prefGet(id, "1") === "1";
 }
 
@@ -1052,6 +1238,9 @@ function wire() {
     start();
   });
   $("btnBacktest").addEventListener("click", backtest);
+  $("btnAn").addEventListener("click", runAnalysis);
+  $("anCoin").addEventListener("change", renderAnalysis);
+  setInterval(() => { if (!document.hidden) runAnalysis(); }, 36e5);
   $("ranges").addEventListener("click", e => {
     const b = e.target.closest("button"); if (!b) return;
     rangeH = b.dataset.h; prefSet("range", rangeH); applyRange();

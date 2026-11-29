@@ -26,6 +26,14 @@ Riferimento: **compra e tieni** (1.000 € divisi sulle tre monete alla partenza
 - **Frecce**: operazioni dei conti virtuali. Toccando una freccia o un pallino compare la spiegazione
 - **Andamento dei conti**: curva del saldo di ogni strategia confrontata con compra e tieni
 
+## Analisi combinata (solo statistiche, non tocca i conti)
+Sugli ultimi 30 giorni, per le 6 strategie di base:
+- **Adesso**: per ogni moneta, quante strategie sono rialziste o ribassiste e quante volte in passato, in quella situazione, il prezzo è andato nella direzione prevista dopo 4 ore
+- **Quando le strategie sono d'accordo**: percentuale di volte in cui il prezzo è andato nella direzione prevista dopo 1, 4 e 24 ore, confrontata con il riferimento generale
+- **Coppie di strategie**: quanto spesso due strategie hanno la stessa opinione (in verde se 70% o più)
+
+Si aggiorna all'apertura e poi ogni ora mentre la pagina è aperta.
+
 ## Da sapere
 - Il bot lavora **solo mentre la pagina è aperta**. Alla riapertura recupera da solo le candele perse (fino a circa 60 giorni).
 - I conti sono salvati **nel browser del dispositivo**: tablet e PC hanno conti separati. Se cancelli i dati del browser, i conti si azzerano: usa ogni tanto **Esporta** per fare un backup.
