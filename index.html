@@ -709,8 +709,11 @@ function buildCharts() {
   main.subscribeCrosshairMove(p => renderLegend(p.time ? p.seriesData.get(s.candle) : null, p.time ? p.seriesData.get(s.vol) : null));
   // tocco/clic su una candela: spiega i segni presenti
   main.subscribeClick(p => { if (p.time) showInfo(p.time); });
-  let names = null;
-  main.timeScale().subscribeVisibleLogicalRangeChange(() => { const n = namesVisible(); if (n !== names) { names = n; renderMarkers(); } });
+  let named = "";
+  main.timeScale().subscribeVisibleLogicalRangeChange(() => {
+    const k = [...namedPatternTimes()].join();
+    if (k !== named) { named = k; renderMarkers(); }
+  });
 }
 
 function renderLegend(c, v) {
@@ -739,10 +742,12 @@ function showInfo(t) {
   $("info").innerHTML = out.length ? out.join("") : `Nessun segno sulla candela delle ${fmtTime(t)}. Tocca una freccia o un pallino.`;
 }
 
-// i nomi dei pattern si leggono solo con lo zoom ravvicinato (al massimo 90 candele visibili)
-function namesVisible() {
-  const r = charts?.main.timeScale().getVisibleLogicalRange();
-  return !!r && r.to - r.from <= 90;
+// il nome si scrive solo sugli ultimi 3 pattern visibili, per non sovrapporre le scritte;
+// gli altri restano pallini (toccandoli compare la spiegazione)
+function namedPatternTimes() {
+  const r = charts?.main.timeScale().getVisibleRange();
+  if (!r) return new Set();
+  return new Set(patternsSel.filter(p => p.time >= r.from && p.time <= r.to).slice(-3).map(p => p.time));
 }
 
 // periodo visibile: numero di candele che corrispondono alle ore scelte (minimo 20)
@@ -799,10 +804,10 @@ function renderChart(fit) {
 function renderMarkers() {
   if (!charts || !state) return;
   const minT = candles[selected]?.[0]?.time ?? 0;
-  const showNames = namesVisible();
+  const named = namedPatternTimes();
   const pats = !$("tPAT").checked ? [] : patternsSel.filter(p => p.time >= minT).map(p => {
     const P = PATTERNS[p.key];
-    return { time: p.time, position: P.bull ? "belowBar" : "aboveBar", shape: "circle", size: 0.6, color: P.bull ? "#81c784" : "#e57373", text: showNames ? P.name : "" };
+    return { time: p.time, position: P.bull ? "belowBar" : "aboveBar", shape: "circle", size: 0.6, color: P.bull ? "#81c784" : "#e57373", text: named.has(p.time) ? P.name : "" };
   });
   const ms = state.history
     .filter(h => h.sym === selected && h.t >= minT && (markerStrat === "all" || h.s === markerStrat))
