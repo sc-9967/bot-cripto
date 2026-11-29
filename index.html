@@ -1,0 +1,789 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bot Cripto Candele</title>
+<meta name="description" content="Trading simulato su BTC, ETH e SOL con 5 strategie e conti virtuali.">
+<script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"></script>
+<style>
+  :root {
+    --bg: #0e1116;
+    --panel: #161b22;
+    --panel-2: #1c222b;
+    --line: #2a313c;
+    --text: #e6e9ee;
+    --muted: #8b94a3;
+    --up: #26a69a;
+    --down: #ef5350;
+    --accent: #f0b90b;
+    --radius: 10px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  button, select { font: inherit; color: inherit; }
+  .wrap { max-width: 1400px; margin: 0 auto; padding: 12px 16px 40px; }
+
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-bottom: 12px; }
+  header h1 { font-size: 18px; margin: 0; letter-spacing: .2px; }
+  header h1 span { color: var(--accent); }
+  .status { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+  .dot.ok { background: var(--up); box-shadow: 0 0 6px var(--up); }
+  .dot.err { background: var(--down); }
+  .spacer { flex: 1; }
+  .ctrl { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .btn, select { background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px;
+    padding: 6px 10px; cursor: pointer; }
+  .btn:hover { border-color: var(--muted); }
+  .btn.danger:hover { border-color: var(--down); color: var(--down); }
+
+  .grid { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 12px; }
+  @media (max-width: 1000px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px; min-width: 0; }
+  .panel h2 { font-size: 14px; margin: 0 0 10px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .6px; }
+
+  .tabs { display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
+  .tab { flex: 1 1 0; min-width: 100px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px;
+    padding: 8px 10px; cursor: pointer; text-align: left; }
+  .tab.active { border-color: var(--accent); }
+  .tab b { display: block; font-size: 13px; }
+  .tab .px { font-size: 16px; font-variant-numeric: tabular-nums; }
+  .tab .ch { font-size: 12px; margin-left: 6px; }
+
+  .toggles { display: flex; gap: 12px; flex-wrap: wrap; font-size: 13px; color: var(--muted); margin-bottom: 8px; align-items: center; }
+  .toggles label { display: flex; gap: 5px; align-items: center; cursor: pointer; }
+  .sw { display: inline-block; width: 14px; height: 3px; border-radius: 2px; }
+
+  #chartMain { height: 380px; }
+  .sub { height: 110px; margin-top: 4px; position: relative; }
+  .sub .lbl { position: absolute; left: 6px; top: 2px; font-size: 11px; color: var(--muted); z-index: 3; pointer-events: none; }
+  @media (max-width: 600px) { #chartMain { height: 300px; } .sub { height: 90px; } }
+
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { padding: 7px 6px; text-align: right; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th { color: var(--muted); font-weight: 500; font-size: 12px; }
+  th:first-child, td:first-child, th.l, td.l { text-align: left; }
+  #lbBody td:first-child { white-space: normal; }
+  .hist-scroll { max-height: 480px; overflow-y: auto; }
+  .hist-scroll thead th { position: sticky; top: 0; background: var(--panel); }
+  tr.bench td { color: var(--muted); font-style: italic; border-top: 1px dashed var(--line); }
+  .up { color: var(--up); } .down { color: var(--down); }
+  .sname { display: flex; align-items: center; gap: 6px; }
+  .sname i { width: 9px; height: 9px; border-radius: 50%; display: inline-block; flex: none; }
+  .badge { font-size: 11px; padding: 1px 6px; border-radius: 10px; border: 1px solid var(--line); color: var(--muted); }
+  .badge.win { color: var(--up); border-color: var(--up); }
+  .pos { font-size: 11px; color: var(--accent); }
+  .scroll { overflow-x: auto; }
+  .note { font-size: 12px; color: var(--muted); margin-top: 8px; }
+
+  .hist-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+  .hist-head h2 { margin: 0; }
+  #histBody td { font-size: 13px; }
+  .tag { font-size: 11px; padding: 1px 6px; border-radius: 4px; font-weight: 600; }
+  .tag.BUY { background: rgba(38,166,154,.15); color: var(--up); }
+  .tag.SELL { background: rgba(239,83,80,.15); color: var(--down); }
+  .tag.STOP { background: rgba(240,185,11,.15); color: var(--accent); }
+  .empty { color: var(--muted); text-align: center; padding: 18px; }
+
+  dialog { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius);
+    max-width: 640px; width: calc(100% - 32px); padding: 16px; }
+  dialog::backdrop { background: rgba(0,0,0,.6); }
+  details { margin-top: 12px; }
+  details summary { cursor: pointer; color: var(--muted); }
+  details ul { margin: 6px 0; padding-left: 18px; color: var(--muted); font-size: 13px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Bot Cripto <span>Candele</span></h1>
+    <div class="status"><span class="dot" id="dot"></span><span id="statusTxt">Caricamento…</span></div>
+    <div class="spacer"></div>
+    <div class="ctrl">
+      <label class="status" for="intervalSel">Candele</label>
+      <select id="intervalSel" title="Intervallo delle candele (ogni intervallo ha i suoi conti)">
+        <option value="5m">5 min</option>
+        <option value="15m">15 min</option>
+        <option value="1h">1 ora</option>
+        <option value="4h">4 ore</option>
+      </select>
+      <button class="btn" id="btnBacktest" title="Prova le strategie sulle candele già scaricate">Prova sullo storico</button>
+      <button class="btn" id="btnExport" title="Scarica un file di backup dei conti">Esporta</button>
+      <button class="btn" id="btnImport" title="Ripristina un backup">Importa</button>
+      <input type="file" id="fileImport" accept="application/json" hidden>
+      <button class="btn danger" id="btnReset">Azzera conti</button>
+    </div>
+  </header>
+
+  <div class="grid">
+    <section class="panel">
+      <div class="tabs" id="tabs"></div>
+      <div class="toggles">
+        <label><input type="checkbox" id="tMA" checked> <span class="sw" style="background:#42a5f5"></span>Media 20 <span class="sw" style="background:#ab47bc"></span>Media 50</label>
+        <label><input type="checkbox" id="tBB" checked> <span class="sw" style="background:#8d6e63"></span>Bollinger</label>
+        <label><input type="checkbox" id="tRSI" checked> RSI</label>
+        <label><input type="checkbox" id="tMACD" checked> MACD</label>
+        <label>Operazioni di
+          <select id="markerSel"></select>
+        </label>
+      </div>
+      <div id="chartMain"></div>
+      <div class="sub" id="wrapRSI"><span class="lbl">RSI 14</span><div id="chartRSI" style="height:100%"></div></div>
+      <div class="sub" id="wrapMACD"><span class="lbl">MACD 12/26/9</span><div id="chartMACD" style="height:100%"></div></div>
+    </section>
+
+    <section class="panel">
+      <h2>Classifica</h2>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>Strategia</th><th>Saldo</th><th>%</th><th title="Operazioni chiuse">Op.</th><th title="Operazioni chiuse in guadagno">Vinte</th></tr></thead>
+          <tbody id="lbBody"></tbody>
+        </table>
+      </div>
+      <div class="note" id="lbNote"></div>
+      <details>
+        <summary>Regole delle strategie</summary>
+        <ul>
+          <li><b>Medie mobili</b>: compra quando la media 20 supera la media 50, vende all'incrocio contrario.</li>
+          <li><b>RSI</b> (14): compra sotto 30, vende sopra 70.</li>
+          <li><b>MACD</b> (12/26/9): compra quando la linea MACD supera la linea segnale, vende al contrario.</li>
+          <li><b>Bollinger</b> (20, 2σ): compra quando la chiusura tocca la banda inferiore, vende alla superiore.</li>
+          <li><b>Volumi + breakout</b>: compra quando la chiusura supera il massimo delle 20 candele precedenti con volume sopra la media delle 20 precedenti; vende quando la chiusura scende sotto il minimo delle 10 precedenti.</li>
+          <li>Per tutte: ordini al prezzo di chiusura della candela, commissione 0,1% per operazione, stop loss 3%, una posizione per moneta. Ogni acquisto usa una quota uguale del contante libero (con 3 monete libere: 1/3).</li>
+          <li><b>Compra e tieni</b>: riferimento: 1.000 € divisi in parti uguali sulle 3 monete al momento della partenza, mai venduti.</li>
+        </ul>
+      </details>
+    </section>
+  </div>
+
+  <section class="panel" style="margin-top:12px">
+    <div class="hist-head">
+      <h2>Storico operazioni</h2>
+      <div class="ctrl">
+        <select id="histStrat"></select>
+        <select id="histCoin"></select>
+      </div>
+    </div>
+    <div class="scroll hist-scroll">
+      <table>
+        <thead><tr><th>Data</th><th class="l">Strategia</th><th class="l">Moneta</th><th class="l">Tipo</th><th>Prezzo</th><th>Importo</th><th>Risultato</th></tr></thead>
+        <tbody id="histBody"></tbody>
+      </table>
+    </div>
+    <div class="note">Simulazione: nessun ordine reale. 1 USDT è trattato come 1 € (il cambio non è considerato). Il bot lavora solo mentre la pagina è aperta; alla riapertura recupera da solo le candele perse (fino a circa 60 giorni). Grafici: <a href="https://www.tradingview.com/lightweight-charts/" target="_blank" rel="noopener" style="color:inherit">TradingView Lightweight Charts</a>.</div>
+  </section>
+</div>
+
+<dialog id="btDialog">
+  <h2 style="margin-top:0;font-size:16px">Prova sullo storico</h2>
+  <p class="note" id="btInfo" style="margin-top:0"></p>
+  <table>
+    <thead><tr><th>Strategia</th><th>Saldo</th><th>%</th><th>Op.</th><th>Vinte</th></tr></thead>
+    <tbody id="btBody"></tbody>
+  </table>
+  <p class="note">È solo un'indicazione: un buon risultato sul passato recente non garantisce nulla sul futuro. I conti live non vengono toccati.</p>
+  <form method="dialog" style="text-align:right"><button class="btn">Chiudi</button></form>
+</dialog>
+
+<script>
+"use strict";
+// ============================================================
+//  CONFIGURAZIONE
+// ============================================================
+const COINS = [
+  { sym: "BTCUSDT", name: "BTC", dec: 2 },
+  { sym: "ETHUSDT", name: "ETH", dec: 2 },
+  { sym: "SOLUSDT", name: "SOL", dec: 3 },
+];
+const STRATS = [
+  { id: "ma",   name: "Medie mobili 20/50", color: "#42a5f5" },
+  { id: "rsi",  name: "RSI 30/70",          color: "#ab47bc" },
+  { id: "macd", name: "MACD",               color: "#ff7043" },
+  { id: "boll", name: "Bande di Bollinger", color: "#8d6e63" },
+  { id: "brk",  name: "Volumi + breakout",  color: "#26c6da" },
+];
+const START_CAPITAL = 1000;   // € per strategia
+const FEE = 0.001;            // 0,1% per operazione
+const STOP_LOSS = 0.03;       // 3%
+const WARMUP = 60;            // candele minime prima di operare (serve alla media 50 e al MACD)
+const MAX_CATCHUP_DAYS = 60;  // recupero massimo delle candele perse
+const POLL_MS = 15000;        // ogni quanto si aggiornano i prezzi
+const HISTORY_KEEP = 1000;    // operazioni conservate nello storico
+const API_BASES = ["https://data-api.binance.vision", "https://api.binance.com"];
+const INTERVAL_MS = { "5m": 3e5, "15m": 9e5, "1h": 36e5, "4h": 144e5 };
+
+// ============================================================
+//  DATI DA BINANCE
+// ============================================================
+let apiBase = 0;
+async function fetchKlines(sym, interval, opts = {}) {
+  const q = new URLSearchParams({ symbol: sym, interval, limit: String(opts.limit || 1000) });
+  if (opts.startTime) q.set("startTime", String(opts.startTime));
+  let lastErr;
+  for (let k = 0; k < API_BASES.length; k++) {
+    const base = API_BASES[(apiBase + k) % API_BASES.length];
+    try {
+      const r = await fetch(`${base}/api/v3/klines?${q}`);
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      const raw = await r.json();
+      apiBase = (apiBase + k) % API_BASES.length;
+      return raw.map(a => ({
+        time: Math.floor(a[0] / 1000), open: +a[1], high: +a[2], low: +a[3], close: +a[4], volume: +a[5],
+      }));
+    } catch (e) { lastErr = e; }
+  }
+  throw lastErr;
+}
+
+// Scarica le candele da "fromMs" fino ad ora, a blocchi da 1000.
+async function loadHistory(sym, interval, fromMs) {
+  const step = INTERVAL_MS[interval];
+  let out = [], from = fromMs;
+  for (let page = 0; page < 20; page++) {
+    const part = await fetchKlines(sym, interval, { startTime: from, limit: 1000 });
+    out = mergeCandles(out, part);
+    if (part.length < 1000) break;
+    from = part[part.length - 1].time * 1000 + step;
+  }
+  return out;
+}
+
+function mergeCandles(base, add) {
+  if (!base.length) return add.slice();
+  const map = new Map(base.map(c => [c.time, c]));
+  for (const c of add) map.set(c.time, c);
+  return [...map.values()].sort((a, b) => a.time - b.time);
+}
+
+// ============================================================
+//  INDICATORI
+// ============================================================
+function sma(v, n) {
+  const out = new Array(v.length).fill(null); let s = 0;
+  for (let i = 0; i < v.length; i++) {
+    s += v[i]; if (i >= n) s -= v[i - n];
+    if (i >= n - 1) out[i] = s / n;
+  }
+  return out;
+}
+function ema(v, n) {
+  const out = new Array(v.length).fill(null); const k = 2 / (n + 1);
+  let start = v.findIndex(x => x !== null); if (start < 0) return out;
+  if (start + n > v.length) return out;
+  let s = 0; for (let i = start; i < start + n; i++) s += v[i];
+  let prev = s / n; out[start + n - 1] = prev;
+  for (let i = start + n; i < v.length; i++) { prev = v[i] * k + prev * (1 - k); out[i] = prev; }
+  return out;
+}
+function rsi(c, n = 14) {
+  const out = new Array(c.length).fill(null);
+  if (c.length <= n) return out;
+  let g = 0, l = 0;
+  for (let i = 1; i <= n; i++) { const d = c[i] - c[i - 1]; if (d > 0) g += d; else l -= d; }
+  g /= n; l /= n;
+  out[n] = l === 0 ? 100 : 100 - 100 / (1 + g / l);
+  for (let i = n + 1; i < c.length; i++) {
+    const d = c[i] - c[i - 1];
+    g = (g * (n - 1) + Math.max(d, 0)) / n;
+    l = (l * (n - 1) + Math.max(-d, 0)) / n;
+    out[i] = l === 0 ? 100 : 100 - 100 / (1 + g / l);
+  }
+  return out;
+}
+function bollinger(c, n = 20, m = 2) {
+  const mid = sma(c, n), up = [], lo = [];
+  for (let i = 0; i < c.length; i++) {
+    if (mid[i] === null) { up.push(null); lo.push(null); continue; }
+    let s = 0; for (let j = i - n + 1; j <= i; j++) s += (c[j] - mid[i]) ** 2;
+    const sd = Math.sqrt(s / n);
+    up.push(mid[i] + m * sd); lo.push(mid[i] - m * sd);
+  }
+  return { mid, up, lo };
+}
+// massimo/minimo delle n candele PRECEDENTI (esclusa quella corrente)
+function prevExtreme(v, n, fn) {
+  const out = new Array(v.length).fill(null);
+  for (let i = n; i < v.length; i++) { let x = v[i - n]; for (let j = i - n + 1; j < i; j++) x = fn(x, v[j]); out[i] = x; }
+  return out;
+}
+function prevAvg(v, n) {
+  const s = sma(v, n); const out = new Array(v.length).fill(null);
+  for (let i = 1; i < v.length; i++) out[i] = s[i - 1];
+  return out;
+}
+function computeIndicators(cs) {
+  const close = cs.map(c => c.close);
+  const ema12 = ema(close, 12), ema26 = ema(close, 26);
+  const macd = close.map((_, i) => ema12[i] !== null && ema26[i] !== null ? ema12[i] - ema26[i] : null);
+  const signal = ema(macd, 9);
+  const bb = bollinger(close, 20, 2);
+  return {
+    sma20: sma(close, 20), sma50: sma(close, 50), rsi: rsi(close, 14),
+    macd, signal, hist: macd.map((m, i) => m !== null && signal[i] !== null ? m - signal[i] : null),
+    bbUp: bb.up, bbMid: bb.mid, bbLo: bb.lo,
+    hi20: prevExtreme(cs.map(c => c.high), 20, Math.max),
+    lo10: prevExtreme(cs.map(c => c.low), 10, Math.min),
+    vol20: prevAvg(cs.map(c => c.volume), 20),
+  };
+}
+
+// ============================================================
+//  SEGNALI DELLE STRATEGIE  ->  "buy" | "sell" | null
+// ============================================================
+const crossUp = (a, b, i) => a[i - 1] !== null && b[i - 1] !== null && a[i] !== null && b[i] !== null && a[i - 1] <= b[i - 1] && a[i] > b[i];
+const crossDown = (a, b, i) => crossUp(b, a, i);
+const SIGNALS = {
+  ma:   (c, I, i) => crossUp(I.sma20, I.sma50, i) ? "buy" : crossDown(I.sma20, I.sma50, i) ? "sell" : null,
+  rsi:  (c, I, i) => I.rsi[i] === null ? null : I.rsi[i] < 30 ? "buy" : I.rsi[i] > 70 ? "sell" : null,
+  macd: (c, I, i) => crossUp(I.macd, I.signal, i) ? "buy" : crossDown(I.macd, I.signal, i) ? "sell" : null,
+  boll: (c, I, i) => I.bbLo[i] === null ? null : c[i].close <= I.bbLo[i] ? "buy" : c[i].close >= I.bbUp[i] ? "sell" : null,
+  brk:  (c, I, i) => {
+    if (I.hi20[i] === null || I.vol20[i] === null) return null;
+    if (c[i].close > I.hi20[i] && c[i].volume > I.vol20[i]) return "buy";
+    if (c[i].close < I.lo10[i]) return "sell";
+    return null;
+  },
+};
+
+// ============================================================
+//  MOTORE DI SIMULAZIONE (conti virtuali)
+// ============================================================
+function newState(interval) {
+  const accounts = {};
+  for (const s of STRATS) accounts[s.id] = { cash: START_CAPITAL, positions: {}, trades: 0, wins: 0, fees: 0 };
+  return { version: 1, interval, createdAt: Date.now(), lastProcessed: {}, accounts, bench: null, history: [] };
+}
+
+function openPos(st, sid, sym, price, t) {
+  const acc = st.accounts[sid];
+  const free = COINS.length - Object.keys(acc.positions).length;
+  const invest = acc.cash / free;
+  if (invest < 1) return;
+  const fee = invest * FEE;
+  const qty = (invest - fee) / price;
+  acc.cash -= invest; acc.fees += fee;
+  acc.positions[sym] = { qty, entry: price, cost: invest, time: t };
+  st.history.push({ t, s: sid, sym, side: "BUY", price, qty, value: invest });
+}
+function closePos(st, sid, sym, price, t, side) {
+  const acc = st.accounts[sid], p = acc.positions[sym];
+  const gross = p.qty * price, fee = gross * FEE, net = gross - fee, pnl = net - p.cost;
+  acc.cash += net; acc.fees += fee; acc.trades++; if (pnl > 0) acc.wins++;
+  delete acc.positions[sym];
+  st.history.push({ t, s: sid, sym, side, price, qty: p.qty, value: net, pnl, pnlPct: pnl / p.cost * 100 });
+}
+
+// Elabora UNA candela chiusa di una moneta, per tutte le strategie.
+function processCandle(st, sym, cs, I, i) {
+  const c = cs[i];
+  for (const s of STRATS) {
+    const acc = st.accounts[s.id], pos = acc.positions[sym];
+    const sig = SIGNALS[s.id](cs, I, i);
+    if (pos) {
+      const stopPx = pos.entry * (1 - STOP_LOSS);
+      if (c.low <= stopPx) { closePos(st, s.id, sym, Math.min(c.open, stopPx), c.time, "STOP"); continue; }
+      if (sig === "sell") closePos(st, s.id, sym, c.close, c.time, "SELL");
+    } else if (sig === "buy") {
+      openPos(st, s.id, sym, c.close, c.time);
+    }
+  }
+}
+
+// Elabora in ordine di tempo tutte le candele chiuse non ancora viste.
+// L'ultima candela restituita da Binance è quella ancora in formazione: non si tocca.
+function runEngine(st, candles, inds) {
+  const queue = [];
+  for (const { sym } of COINS) {
+    const cs = candles[sym]; if (!cs) continue;
+    const last = st.lastProcessed[sym] ?? -Infinity;
+    for (let i = WARMUP; i < cs.length - 1; i++) if (cs[i].time > last) queue.push({ t: cs[i].time, sym, i });
+  }
+  const order = Object.fromEntries(COINS.map((c, k) => [c.sym, k]));
+  queue.sort((a, b) => a.t - b.t || order[a.sym] - order[b.sym]);
+  for (const q of queue) {
+    processCandle(st, q.sym, candles[q.sym], inds[q.sym], q.i);
+    st.lastProcessed[q.sym] = q.t;
+  }
+  if (st.history.length > HISTORY_KEEP) st.history = st.history.slice(-HISTORY_KEEP);
+  return queue.length;
+}
+
+function initBench(st, candles, idxFn) {
+  const bench = { startPrice: {}, qty: {}, time: null };
+  for (const { sym } of COINS) {
+    const cs = candles[sym]; const i = idxFn(cs); const px = cs[i].close;
+    bench.startPrice[sym] = px;
+    bench.qty[sym] = (START_CAPITAL / COINS.length) * (1 - FEE) / px;
+    bench.time = cs[i].time;
+  }
+  st.bench = bench;
+}
+
+function equity(acc, prices) {
+  let e = acc.cash;
+  for (const [sym, p] of Object.entries(acc.positions)) e += p.qty * (prices[sym] ?? p.entry);
+  return e;
+}
+function benchEquity(st, prices) {
+  if (!st.bench) return START_CAPITAL;
+  let e = 0; for (const { sym } of COINS) e += st.bench.qty[sym] * (prices[sym] ?? st.bench.startPrice[sym]);
+  return e;
+}
+
+// ============================================================
+//  SALVATAGGIO NEL BROWSER
+// ============================================================
+const KEY = iv => `botcripto.v1.${iv}`;
+function loadState(iv) {
+  try { const s = JSON.parse(localStorage.getItem(KEY(iv))); if (s && s.version === 1) return s; } catch (e) {}
+  return null;
+}
+function saveState() {
+  try { localStorage.setItem(KEY(interval), JSON.stringify(state)); } catch (e) { setStatus("err", "Impossibile salvare nel browser"); }
+}
+function prefGet(k, d) { try { return localStorage.getItem("botcripto.pref." + k) ?? d; } catch (e) { return d; } }
+function prefSet(k, v) { try { localStorage.setItem("botcripto.pref." + k, v); } catch (e) {} }
+
+// ============================================================
+//  STATO DELL'APP
+// ============================================================
+let interval = prefGet("interval", "15m");
+if (!INTERVAL_MS[interval]) interval = "15m";
+let state = null;
+let candles = {}, inds = {};
+let selected = prefGet("coin", "BTCUSDT");
+let markerStrat = prefGet("markers", "all");
+let pollTimer = null, loadToken = 0, busy = false;
+
+const $ = id => document.getElementById(id);
+const nf = (x, d = 2) => x.toLocaleString("it-IT", { minimumFractionDigits: d, maximumFractionDigits: d });
+const eur = x => nf(x) + " €";
+const pct = x => (x >= 0 ? "+" : "") + nf(x) + "%";
+const cls = x => x > 0 ? "up" : x < 0 ? "down" : "";
+const coinOf = sym => COINS.find(c => c.sym === sym);
+const stratOf = id => STRATS.find(s => s.id === id);
+const fmtTime = t => new Date(t * 1000).toLocaleString("it-IT", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+function lastPrices() { const p = {}; for (const { sym } of COINS) { const cs = candles[sym]; if (cs?.length) p[sym] = cs[cs.length - 1].close; } return p; }
+function setStatus(kind, txt) { $("dot").className = "dot " + (kind || ""); $("statusTxt").textContent = txt; }
+
+// ============================================================
+//  GRAFICI
+// ============================================================
+const chartOpts = {
+  autoSize: true,
+  layout: { background: { color: "transparent" }, textColor: "#8b94a3", fontSize: 11 },
+  grid: { vertLines: { color: "#1f252e" }, horzLines: { color: "#1f252e" } },
+  rightPriceScale: { borderColor: "#2a313c", minimumWidth: 70 },
+  timeScale: { borderColor: "#2a313c", timeVisible: true, secondsVisible: false },
+  crosshair: { mode: 0 },
+  localization: { locale: "it-IT" },
+};
+let charts = null;
+function buildCharts() {
+  const LW = window.LightweightCharts;
+  const main = LW.createChart($("chartMain"), chartOpts);
+  const cRSI = LW.createChart($("chartRSI"), { ...chartOpts, layout: { ...chartOpts.layout, attributionLogo: false }, timeScale: { ...chartOpts.timeScale, visible: false } });
+  const cMACD = LW.createChart($("chartMACD"), { ...chartOpts, layout: { ...chartOpts.layout, attributionLogo: false } });
+  const line = (ch, color, extra = {}) => ch.addLineSeries({ color, lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, ...extra });
+  const s = {
+    candle: main.addCandlestickSeries({ upColor: "#26a69a", downColor: "#ef5350", borderVisible: false, wickUpColor: "#26a69a", wickDownColor: "#ef5350" }),
+    sma20: line(main, "#42a5f5", { lineWidth: 2 }), sma50: line(main, "#ab47bc", { lineWidth: 2 }),
+    bbUp: line(main, "#8d6e63", { lineStyle: 2 }), bbMid: line(main, "#6d4c41", { lineStyle: 1 }), bbLo: line(main, "#8d6e63", { lineStyle: 2 }),
+    rsi: line(cRSI, "#ab47bc", { lastValueVisible: true }),
+    macd: line(cMACD, "#42a5f5"), signal: line(cMACD, "#ff7043"),
+    hist: cMACD.addHistogramSeries({ priceLineVisible: false, lastValueVisible: false }),
+  };
+  s.rsi.createPriceLine({ price: 70, color: "#ef5350", lineStyle: 2, lineWidth: 1, axisLabelVisible: false });
+  s.rsi.createPriceLine({ price: 30, color: "#26a69a", lineStyle: 2, lineWidth: 1, axisLabelVisible: false });
+  s.rsi.applyOptions({ autoscaleInfoProvider: () => ({ priceRange: { minValue: 0, maxValue: 100 } }) });
+
+  // sincronizza lo scorrimento dei tre grafici
+  const all = [main, cRSI, cMACD]; let syncing = false;
+  for (const ch of all) ch.timeScale().subscribeVisibleLogicalRangeChange(r => {
+    if (syncing || !r) return; syncing = true;
+    for (const o of all) if (o !== ch) o.timeScale().setVisibleLogicalRange(r);
+    syncing = false;
+  });
+  charts = { main, cRSI, cMACD, s };
+}
+
+// i valori nulli diventano "spazi vuoti", così i tre grafici hanno lo stesso numero di barre
+const ser = (cs, arr) => cs.map((c, i) => arr[i] === null ? { time: c.time } : { time: c.time, value: arr[i] });
+
+function renderChart(fit) {
+  if (!charts) return;
+  const cs = candles[selected], I = inds[selected]; if (!cs) return;
+  const { s } = charts, dec = coinOf(selected).dec;
+  s.candle.applyOptions({ priceFormat: { type: "price", precision: dec, minMove: 1 / 10 ** dec } });
+  s.candle.setData(cs);
+  for (const k of ["sma20", "sma50", "bbUp", "bbMid", "bbLo", "rsi", "macd", "signal"]) {
+    const src = { bbUp: I.bbUp, bbMid: I.bbMid, bbLo: I.bbLo }[k] || I[k];
+    s[k].setData(ser(cs, src));
+  }
+  s.hist.setData(cs.map((c, i) => I.hist[i] === null ? { time: c.time } : { time: c.time, value: I.hist[i], color: I.hist[i] >= 0 ? "rgba(38,166,154,.5)" : "rgba(239,83,80,.5)" }));
+  renderMarkers();
+  applyToggles();
+  if (fit) {
+    const n = cs.length;
+    charts.main.timeScale().setVisibleLogicalRange({ from: Math.max(0, n - 150), to: n + 3 });
+  }
+}
+
+function renderMarkers() {
+  if (!charts || !state) return;
+  const minT = candles[selected]?.[0]?.time ?? 0;
+  const ms = state.history
+    .filter(h => h.sym === selected && h.t >= minT && (markerStrat === "all" || h.s === markerStrat))
+    .map(h => {
+      const st = stratOf(h.s), buy = h.side === "BUY";
+      return {
+        time: h.t, position: buy ? "belowBar" : "aboveBar", shape: buy ? "arrowUp" : "arrowDown",
+        color: markerStrat === "all" ? st.color : (buy ? "#26a69a" : h.side === "STOP" ? "#f0b90b" : "#ef5350"),
+        text: markerStrat === "all" ? "" : (buy ? "Compra" : h.side === "STOP" ? "Stop" : "Vendi"),
+      };
+    })
+    .sort((a, b) => a.time - b.time);
+  charts.s.candle.setMarkers(ms);
+}
+
+function applyToggles() {
+  if (!charts) return;
+  const { s } = charts;
+  const ma = $("tMA").checked, bb = $("tBB").checked;
+  s.sma20.applyOptions({ visible: ma }); s.sma50.applyOptions({ visible: ma });
+  for (const k of ["bbUp", "bbMid", "bbLo"]) s[k].applyOptions({ visible: bb });
+  $("wrapRSI").style.display = $("tRSI").checked ? "" : "none";
+  $("wrapMACD").style.display = $("tMACD").checked ? "" : "none";
+  for (const id of ["tMA", "tBB", "tRSI", "tMACD"]) prefSet(id, $(id).checked ? "1" : "0");
+}
+
+// ============================================================
+//  PANNELLI
+// ============================================================
+function renderTabs() {
+  const prices = lastPrices();
+  $("tabs").innerHTML = COINS.map(c => {
+    const cs = candles[c.sym]; let ch = null;
+    if (cs?.length) {
+      const target = cs[cs.length - 1].time - 86400;
+      const ref = cs.find(x => x.time >= target);
+      if (ref) ch = (prices[c.sym] / ref.open - 1) * 100;
+    }
+    return `<button class="tab ${c.sym === selected ? "active" : ""}" data-sym="${c.sym}">
+      <b>${c.name}/USDT</b>
+      <span class="px">${prices[c.sym] ? nf(prices[c.sym], c.dec) : "—"}</span>
+      ${ch === null ? "" : `<span class="ch ${cls(ch)}">${pct(ch)} 24h</span>`}
+    </button>`;
+  }).join("");
+}
+
+function renderLeaderboard() {
+  if (!state) return;
+  const prices = lastPrices();
+  const be = benchEquity(state, prices), bp = (be / START_CAPITAL - 1) * 100;
+  const rows = STRATS.map(s => {
+    const a = state.accounts[s.id], e = equity(a, prices);
+    return { s, a, e, p: (e / START_CAPITAL - 1) * 100 };
+  }).sort((x, y) => y.e - x.e);
+  $("lbBody").innerHTML = rows.map((r, k) => {
+    const open = Object.keys(r.a.positions).map(sym => coinOf(sym).name).join(" ");
+    const beats = r.e > be;
+    return `<tr>
+      <td><div class="sname"><i style="background:${r.s.color}"></i><span>${k + 1}. ${r.s.name}</span></div>
+        <div style="margin-top:2px">${beats ? '<span class="badge win">batte compra e tieni</span>' : '<span class="badge">sotto compra e tieni</span>'}
+        ${open ? `<span class="pos">· aperte: ${open}</span>` : ""}</div></td>
+      <td>${eur(r.e)}</td><td class="${cls(r.p)}">${pct(r.p)}</td>
+      <td>${r.a.trades}</td><td>${r.a.trades ? Math.round(r.a.wins / r.a.trades * 100) + "%" : "—"}</td>
+    </tr>`;
+  }).join("") + `<tr class="bench"><td>Compra e tieni (riferimento)</td><td>${eur(be)}</td><td class="${cls(bp)}">${pct(bp)}</td><td>—</td><td>—</td></tr>`;
+  const since = state.bench ? new Date(state.bench.time * 1000) : new Date(state.createdAt);
+  const days = (Date.now() - since) / 864e5;
+  $("lbNote").textContent = `Conti attivi dal ${since.toLocaleString("it-IT", { dateStyle: "short", timeStyle: "short" })} (${days < 1 ? "meno di un giorno" : nf(days, 1) + " giorni"}), candele da ${interval}. Saldo = contante + posizioni aperte al prezzo attuale.`;
+}
+
+function renderHistory() {
+  if (!state) return;
+  const fs = $("histStrat").value, fc = $("histCoin").value;
+  const list = state.history.filter(h => (fs === "all" || h.s === fs) && (fc === "all" || h.sym === fc)).slice(-500).reverse();
+  if (!list.length) { $("histBody").innerHTML = `<tr><td colspan="7" class="empty">Nessuna operazione ancora. Le strategie operano solo alla chiusura di ogni candela, quando si verifica il loro segnale.</td></tr>`; return; }
+  const label = { BUY: "Acquisto", SELL: "Vendita", STOP: "Stop loss" };
+  $("histBody").innerHTML = list.map(h => {
+    const c = coinOf(h.sym), s = stratOf(h.s);
+    const res = h.pnl === undefined ? "" : `<span class="${cls(h.pnl)}">${h.pnl >= 0 ? "+" : ""}${eur(h.pnl)} (${pct(h.pnlPct)})</span>`;
+    return `<tr><td>${fmtTime(h.t)}</td>
+      <td class="l"><div class="sname"><i style="background:${s.color}"></i>${s.name}</div></td>
+      <td class="l">${c.name}</td><td class="l"><span class="tag ${h.side}">${label[h.side]}</span></td>
+      <td>${nf(h.price, c.dec)}</td><td>${eur(h.value)}</td><td>${res}</td></tr>`;
+  }).join("");
+}
+
+function renderAll(fit) { renderTabs(); renderChart(fit); renderLeaderboard(); renderHistory(); }
+
+// ============================================================
+//  CARICAMENTO E AGGIORNAMENTO
+// ============================================================
+async function start() {
+  const token = ++loadToken;
+  clearTimeout(pollTimer);
+  setStatus("", `Scarico le candele da ${interval}…`);
+  state = loadState(interval);
+  const step = INTERVAL_MS[interval], now = Date.now();
+  const minFrom = now - MAX_CATCHUP_DAYS * 864e5;
+  let from = now - 1000 * step;           // ultime 1000 candele per il grafico
+  let gapNote = "";
+  if (state && Object.keys(state.lastProcessed).length) {
+    const oldest = Math.min(...Object.values(state.lastProcessed)) * 1000;
+    let need = oldest - (WARMUP + 10) * step;   // serve storia sufficiente per gli indicatori
+    if (need < minFrom) { need = minFrom; gapNote = ` (pausa oltre ${MAX_CATCHUP_DAYS} giorni: recuperato solo l'ultimo periodo)`; }
+    from = Math.min(from, need);
+  }
+  try {
+    const res = await Promise.all(COINS.map(c => loadHistory(c.sym, interval, from)));
+    if (token !== loadToken) return;
+    candles = {}; COINS.forEach((c, k) => candles[c.sym] = res[k]);
+  } catch (e) {
+    if (token !== loadToken) return;
+    setStatus("err", "Binance non raggiungibile. Nuovo tentativo tra 30 s…");
+    pollTimer = setTimeout(start, 30000);
+    return;
+  }
+  for (const { sym } of COINS) inds[sym] = computeIndicators(candles[sym]);
+
+  if (!state) {
+    // prima volta: i conti partono dall'ultima candela chiusa, senza operare sul passato
+    state = newState(interval);
+    for (const { sym } of COINS) { const cs = candles[sym]; state.lastProcessed[sym] = cs[cs.length - 2].time; }
+    initBench(state, candles, cs => cs.length - 2);
+  } else {
+    // candele perse mentre la pagina era chiusa: se troppo vecchie, ripartiamo da dove abbiamo i dati
+    for (const { sym } of COINS) {
+      const cs = candles[sym], minT = cs[Math.min(WARMUP, cs.length - 1)].time;
+      if ((state.lastProcessed[sym] ?? 0) < minT - 1) state.lastProcessed[sym] = minT - 1;
+    }
+  }
+  const n = runEngine(state, candles, inds);
+  saveState();
+  renderAll(true);
+  setStatus("ok", `Live · ${n ? `recuperate ${n} candele${gapNote} · ` : ""}aggiornato ${new Date().toLocaleTimeString("it-IT")}`);
+  schedulePoll();
+}
+
+function schedulePoll() { clearTimeout(pollTimer); pollTimer = setTimeout(poll, POLL_MS); }
+
+async function poll() {
+  if (busy) return schedulePoll();
+  busy = true; const token = loadToken;
+  try {
+    const res = await Promise.all(COINS.map(c => fetchKlines(c.sym, interval, { limit: 3 })));
+    if (token !== loadToken) return;
+    // dopo una lunga pausa (tablet in standby) mancano candele: ricarico tutto con il recupero
+    const step = INTERVAL_MS[interval];
+    const gap = COINS.some((c, k) => { const cs = candles[c.sym]; return res[k].length && res[k][0].time > cs[cs.length - 1].time + step / 1000; });
+    if (gap) { busy = false; return start(); }
+    let newClosed = false;
+    COINS.forEach((c, k) => {
+      const before = candles[c.sym].length;
+      candles[c.sym] = mergeCandles(candles[c.sym], res[k]);
+      if (candles[c.sym].length !== before) newClosed = true;
+    });
+    if (newClosed) {
+      // una candela si è chiusa: ricalcolo indicatori e faccio lavorare le strategie
+      for (const { sym } of COINS) {
+        if (candles[sym].length > 6000) candles[sym] = candles[sym].slice(-5000);
+        inds[sym] = computeIndicators(candles[sym]);
+      }
+      if (runEngine(state, candles, inds)) saveState();
+      renderAll(false);
+    } else {
+      const cs = candles[selected]; if (cs?.length) charts?.s.candle.update(cs[cs.length - 1]);
+      renderTabs(); renderLeaderboard();
+    }
+    setStatus("ok", `Live · aggiornato ${new Date().toLocaleTimeString("it-IT")}`);
+  } catch (e) {
+    setStatus("err", "Connessione persa, riprovo…");
+  } finally {
+    busy = false;
+    if (token === loadToken) schedulePoll();
+  }
+}
+
+// ============================================================
+//  PROVA SULLO STORICO
+// ============================================================
+function backtest() {
+  if (!candles[COINS[0].sym]) return;
+  const st = newState(interval);
+  initBench(st, candles, () => WARMUP - 1);
+  for (const { sym } of COINS) st.lastProcessed[sym] = candles[sym][WARMUP - 1].time;
+  runEngine(st, candles, inds);
+  const prices = lastPrices(), be = benchEquity(st, prices);
+  const rows = STRATS.map(s => ({ s, a: st.accounts[s.id], e: equity(st.accounts[s.id], prices) })).sort((x, y) => y.e - x.e);
+  const pr = e => { const p = (e / START_CAPITAL - 1) * 100; return `<td class="${cls(p)}">${pct(p)}</td>`; };
+  $("btBody").innerHTML = rows.map(r => `<tr><td><div class="sname"><i style="background:${r.s.color}"></i>${r.s.name}</div></td><td>${eur(r.e)}</td>${pr(r.e)}<td>${r.a.trades}</td><td>${r.a.trades ? Math.round(r.a.wins / r.a.trades * 100) + "%" : "—"}</td></tr>`).join("")
+    + `<tr class="bench"><td>Compra e tieni</td><td>${eur(be)}</td>${pr(be)}<td>—</td><td>—</td></tr>`;
+  const cs = candles[COINS[0].sym];
+  $("btInfo").textContent = `Periodo: dal ${fmtTime(cs[WARMUP - 1].time)} al ${fmtTime(cs[cs.length - 1].time)} (${cs.length - WARMUP} candele da ${interval}), stesse regole e commissioni dei conti live.`;
+  $("btDialog").showModal();
+}
+
+// ============================================================
+//  EVENTI
+// ============================================================
+function fillSelects() {
+  const so = STRATS.map(s => `<option value="${s.id}">${s.name}</option>`).join("");
+  $("markerSel").innerHTML = `<option value="all">tutte</option>${so}<option value="none">nessuna</option>`;
+  $("markerSel").value = markerStrat;
+  $("histStrat").innerHTML = `<option value="all">Tutte le strategie</option>${so}`;
+  $("histCoin").innerHTML = `<option value="all">Tutte le monete</option>` + COINS.map(c => `<option value="${c.sym}">${c.name}</option>`).join("");
+  $("intervalSel").value = interval;
+  for (const id of ["tMA", "tBB", "tRSI", "tMACD"]) $(id).checked = prefGet(id, "1") === "1";
+}
+
+function wire() {
+  $("tabs").addEventListener("click", e => {
+    const b = e.target.closest(".tab"); if (!b) return;
+    selected = b.dataset.sym; prefSet("coin", selected); renderTabs(); renderChart(true);
+  });
+  for (const id of ["tMA", "tBB", "tRSI", "tMACD"]) $(id).addEventListener("change", applyToggles);
+  $("markerSel").addEventListener("change", e => { markerStrat = e.target.value; prefSet("markers", markerStrat); renderMarkers(); });
+  $("histStrat").addEventListener("change", renderHistory);
+  $("histCoin").addEventListener("change", renderHistory);
+  $("intervalSel").addEventListener("change", e => { interval = e.target.value; prefSet("interval", interval); start(); });
+  $("btnReset").addEventListener("click", () => {
+    if (!confirm(`Azzerare i conti delle strategie per le candele da ${interval}? Lo storico delle operazioni verrà cancellato.`)) return;
+    try { localStorage.removeItem(KEY(interval)); } catch (e) {}
+    start();
+  });
+  $("btnBacktest").addEventListener("click", backtest);
+  $("btnExport").addEventListener("click", () => {
+    const blob = new Blob([JSON.stringify(state, null, 1)], { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `bot-cripto-${interval}-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  });
+  $("btnImport").addEventListener("click", () => $("fileImport").click());
+  $("fileImport").addEventListener("change", async e => {
+    const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+    try {
+      const s = JSON.parse(await f.text());
+      if (s.version !== 1 || !s.accounts || !INTERVAL_MS[s.interval]) throw new Error();
+      if (!confirm(`Ripristinare il backup (candele da ${s.interval})? I conti attuali per quell'intervallo verranno sostituiti.`)) return;
+      localStorage.setItem(KEY(s.interval), JSON.stringify(s));
+      interval = s.interval; prefSet("interval", interval); $("intervalSel").value = interval; start();
+    } catch (err) { alert("File non valido."); }
+  });
+  // quando il tablet torna attivo, recupera subito le candele perse
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && state) { clearTimeout(pollTimer); poll(); } });
+}
+
+if (!window.LightweightCharts) {
+  setStatus("err", "Libreria grafici non caricata: controlla la connessione e ricarica la pagina.");
+} else {
+  fillSelects(); buildCharts(); wire(); start();
+}
+</script>
+</body>
+</html>

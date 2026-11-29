@@ -1,0 +1,21 @@
+# Bot Cripto Candele
+
+Cruscotto che legge in tempo reale le candele di **BTC, ETH e SOL** (API pubblica di Binance) e fa **trading simulato** con 5 strategie, ognuna con un conto virtuale da 1.000 €.
+
+Tutto il programma sta nel file `index.html`: si apre nel browser, senza installare nulla.
+
+## Strategie
+1. **Medie mobili 20/50**: compra all'incrocio rialzista, vende al ribassista
+2. **RSI 14**: compra sotto 30, vende sopra 70
+3. **MACD 12/26/9**: compra quando il MACD supera la linea segnale, vende al contrario
+4. **Bande di Bollinger 20/2**: compra alla banda inferiore, vende alla superiore
+5. **Volumi + breakout**: compra se la chiusura rompe il massimo delle 20 candele precedenti con volume sopra la media; vende se la chiusura scende sotto il minimo delle 10 precedenti
+
+Regole comuni: commissione 0,1% per operazione, stop loss 3%, una posizione per moneta per strategia, ordini al prezzo di chiusura della candela.
+Riferimento: **compra e tieni** (1.000 € divisi sulle tre monete alla partenza).
+
+## Da sapere
+- Il bot lavora **solo mentre la pagina è aperta**. Alla riapertura recupera da solo le candele perse (fino a circa 60 giorni).
+- I conti sono salvati **nel browser del dispositivo**: tablet e PC hanno conti separati. Se cancelli i dati del browser, i conti si azzerano: usa ogni tanto **Esporta** per fare un backup.
+- Ogni intervallo di candele (5 min, 15 min, 1 ora, 4 ore) ha i suoi conti.
+- 1 USDT è trattato come 1 €.
