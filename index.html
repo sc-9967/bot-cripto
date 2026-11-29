@@ -236,6 +236,10 @@
     <div class="hist-head">
       <h2>Analisi combinata delle strategie</h2>
       <div class="ctrl">
+        <select id="anDays" title="Periodo analizzato">
+          <option value="7">Ultimi 7 giorni</option><option value="14">Ultimi 14 giorni</option>
+          <option value="30">Ultimi 30 giorni</option><option value="60">Ultimi 60 giorni</option>
+        </select>
         <select id="anCoin"></select>
         <button class="btn" id="btnAn">Aggiorna analisi</button>
       </div>
@@ -245,10 +249,25 @@
     <h3>Adesso</h3>
     <div class="an-now" id="anNow"></div>
 
-    <h3>Quando le strategie sono d'accordo, che cosa ha fatto il prezzo dopo?</h3>
+    <h3>Gruppi di strategie: quante volte erano d'accordo e quante volte hanno avuto ragione</h3>
+    <div class="ctrl" style="margin-bottom:8px">
+      <select id="anSize">
+        <option value="0">Tutti i gruppi</option><option value="2">Gruppi da 2</option><option value="3">Gruppi da 3</option>
+        <option value="4">Gruppi da 4</option><option value="5">Gruppi da 5</option>
+      </select>
+      <select id="anTop"><option value="15">I migliori 15</option><option value="0">Tutti</option></select>
+    </div>
     <div class="scroll">
       <table>
-        <thead><tr><th>Situazione</th><th title="Candele in cui la situazione era vera">Candele</th><th title="Quante volte la situazione è iniziata (candele consecutive contano una volta)">Episodi</th><th>Ha avuto ragione<br>dopo 1 ora</th><th>dopo 4 ore</th><th>dopo 24 ore</th><th>Variazione media<br>dopo 4 ore</th></tr></thead>
+        <thead><tr><th>Gruppo</th><th>Volte d'accordo</th><th>Avverate<br>dopo 4 ore</th><th>%<br>dopo 1 ora</th><th>%<br>dopo 4 ore</th><th>%<br>dopo 24 ore</th><th title="% dopo 4 ore nella prima e nella seconda metà del periodo">1ª metà /<br>2ª metà</th><th title="Almeno 60% in tutte e due le metà">Regge?</th></tr></thead>
+        <tbody id="anGroups"></tbody>
+      </table>
+    </div>
+
+    <h3>Quante strategie sono d'accordo (qualsiasi)</h3>
+    <div class="scroll">
+      <table>
+        <thead><tr><th>Situazione</th><th>Volte d'accordo</th><th>Avverate<br>dopo 4 ore</th><th>%<br>dopo 1 ora</th><th>%<br>dopo 4 ore</th><th>%<br>dopo 24 ore</th><th>1ª metà /<br>2ª metà</th><th>Regge?</th></tr></thead>
         <tbody id="anBody"></tbody>
       </table>
     </div>
@@ -259,12 +278,14 @@
     <details>
       <summary>Come leggere questa analisi</summary>
       <ul>
-        <li><b>Opinione di una strategia</b>: è rialzista se il suo ultimo segnale è stato di acquisto, ribassista se è stato di vendita. Gli stop loss non contano. Si usano le 6 strategie di base (le versioni L+S hanno gli stessi segnali).</li>
-        <li><b>Ha avuto ragione</b>: con strategie rialziste, percentuale di volte in cui il prezzo era più alto dopo 1, 4 o 24 ore; con strategie ribassiste, percentuale di volte in cui era più basso.</li>
-        <li><b>Riferimento</b>: le ultime due righe dicono quante volte il prezzo è salito o sceso in generale, in qualsiasi momento. Un 60% vale qualcosa solo se il riferimento è chiaramente più basso.</li>
-        <li><b>Verde</b> = 70% o più con almeno 20 episodi. <b>Grigio</b> = meno di 20 episodi: troppo pochi per fidarsi.</li>
-        <li><b>Tabella delle coppie</b>: percentuale di candele in cui due strategie avevano la stessa opinione (verde se 70% o più). Due strategie quasi sempre d'accordo non si confermano a vicenda: dicono la stessa cosa due volte.</li>
-        <li>Calcolata sugli ultimi 30 giorni con l'intervallo di candele scelto in alto, a ogni apertura e poi ogni ora mentre la pagina è aperta. Il passato non garantisce il futuro.</li>
+        <li><b>Opinione di una strategia</b>: rialzista se il suo ultimo segnale è stato di acquisto, ribassista se è stato di vendita. Gli stop loss non contano. Si usano le 6 strategie di base (le versioni L+S hanno gli stessi segnali).</li>
+        <li><b>Volte d'accordo</b>: quante volte tutte le strategie del gruppo sono diventate rialziste insieme (▲) o ribassiste insieme (▼). Se restano d'accordo per molte candele di fila conta una volta sola.</li>
+        <li><b>Avverate</b>: in quante di quelle volte il prezzo, 4 ore dopo, era davvero più alto (▲) o più basso (▼). Esempio: d'accordo 50 volte, avverate 30 → 60%.</li>
+        <li><b>Riferimento</b>: quante volte il prezzo sale o scende comunque, in un momento qualsiasi (circa 50%). Un gruppo vale qualcosa solo se fa chiaramente meglio.</li>
+        <li><b>Regge?</b>: "sì" se il gruppo ha almeno il 60% sia nella prima sia nella seconda metà del periodo. Provando tanti gruppi, qualcuno arriva al 70% per pura fortuna: di solito non regge in entrambe le metà.</li>
+        <li><b>Verde</b> = 70% o più con almeno 20 volte d'accordo. <b>Grigio</b> = meno di 20 volte: troppo poche per fidarsi. Nell'elenco dei gruppi compaiono solo quelli con almeno 10 volte.</li>
+        <li><b>Coppie</b>: percentuale di candele in cui due strategie avevano la stessa opinione. Due strategie quasi sempre d'accordo non si confermano a vicenda: dicono la stessa cosa due volte.</li>
+        <li>Si ricalcola all'apertura e ogni ora mentre la pagina è aperta. Il passato non garantisce il futuro.</li>
       </ul>
     </details>
   </section>
@@ -1071,22 +1092,33 @@ function backtest() {
 // ============================================================
 //  ANALISI COMBINATA (solo statistiche: non tocca i conti)
 // ============================================================
-const AN_DAYS = 30;
 const AN_HOURS = [1, 4, 24];
-const AN_MIN_EP = 20;            // sotto questo numero di episodi il dato è poco affidabile
+const AN_MIN_EP = 20;            // sotto questo numero di volte il dato è poco affidabile
+const AN_LIST_MIN = 10;          // nell'elenco dei gruppi solo quelli con almeno 10 volte
 const SHORT = { ma: "Medie", rsi: "RSI", macd: "MACD", boll: "Bollinger", brk: "Breakout", pat: "Pattern" };
 let anData = null, anBusy = false;
+
+// tutti i gruppi di 2..5 strategie (indici nell'elenco BASE_STRATS)
+const AN_GROUPS = (() => {
+  const n = BASE_STRATS.length, out = [];
+  for (let m = 1; m < (1 << n); m++) {
+    const g = []; for (let k = 0; k < n; k++) if (m & (1 << k)) g.push(k);
+    if (g.length >= 2 && g.length <= n - 1) out.push(g);
+  }
+  return out;
+})();
+const groupName = g => g.map(k => SHORT[BASE_STRATS[k].id]).join(" + ");
 
 async function runAnalysis() {
   if (anBusy) return;
   anBusy = true;
-  const iv = interval, step = INTERVAL_MS[iv];
+  const iv = interval, step = INTERVAL_MS[iv], days = +$("anDays").value;
   $("anStatus").textContent = "Calcolo dell'analisi in corso…";
   try {
-    const from = Date.now() - AN_DAYS * 864e5 - (WARMUP + 10) * step;
+    const from = Date.now() - days * 864e5 - (WARMUP + 10) * step;
     const res = await Promise.all(COINS.map(c => loadHistory(c.sym, iv, from)));
-    if (iv !== interval) return;
-    const startT = Date.now() / 1000 - AN_DAYS * 86400;
+    if (iv !== interval || days !== +$("anDays").value) return;
+    const nowT = Date.now() / 1000, startT = nowT - days * 86400;
     const per = {};
     COINS.forEach((c, k) => {
       const cs = res[k], I = computeIndicators(cs);
@@ -1103,72 +1135,117 @@ async function runAnalysis() {
       const first = Math.max(WARMUP, cs.findIndex(x => x.time >= startT));
       per[c.sym] = { cs, ops, first, last: cs.length - 2 };   // last = ultima candela chiusa
     });
-    anData = { per, iv, at: new Date(), hBars: AN_HOURS.map(h => Math.max(1, Math.round(h * 36e5 / step))) };
+    anData = { per, iv, days, at: new Date(), midT: (startT + nowT) / 2, hBars: AN_HOURS.map(h => Math.max(1, Math.round(h * 36e5 / step))) };
     renderAnalysis();
   } catch (e) {
     $("anStatus").textContent = "Analisi non riuscita: Binance non raggiungibile. Riprova con \"Aggiorna analisi\".";
   } finally { anBusy = false; }
 }
 
-function anConditions() {
-  const n = BASE_STRATS.length;
-  return [
-    { label: `${n} su ${n} rialziste`, dir: 1, f: (b, r) => b === n },
-    { label: `almeno ${n - 1} rialziste`, dir: 1, f: (b, r) => b >= n - 1 },
-    { label: `almeno ${n - 2} rialziste`, dir: 1, f: (b, r) => b >= n - 2 },
-    { label: `almeno ${n - 2} ribassiste`, dir: -1, f: (b, r) => r >= n - 2 },
-    { label: `almeno ${n - 1} ribassiste`, dir: -1, f: (b, r) => r >= n - 1 },
-    { label: `${n} su ${n} ribassiste`, dir: -1, f: (b, r) => r === n },
-    { label: "Riferimento: prezzo salito", dir: 1, ref: true, f: () => true },
-    { label: "Riferimento: prezzo sceso", dir: -1, ref: true, f: () => true },
-  ];
+// +1 se tutte le strategie del gruppo sono rialziste, -1 se tutte ribassiste, 0 altrimenti
+function groupState(g) {
+  return (d, i) => {
+    if (i < 0) return 0;
+    const v = d.ops[g[0]][i]; if (!v) return 0;
+    for (let k = 1; k < g.length; k++) if (d.ops[g[k]][i] !== v) return 0;
+    return v;
+  };
+}
+// +1 se almeno K strategie (qualsiasi) sono rialziste, -1 se almeno K ribassiste
+function countState(K) {
+  return (d, i) => {
+    if (i < 0) return 0;
+    let b = 0, r = 0;
+    for (const a of d.ops) { if (a[i] > 0) b++; else if (a[i] < 0) r++; }
+    return b >= K ? 1 : r >= K ? -1 : 0;
+  };
 }
 
-function countsAt(d, i) {
-  let b = 0, r = 0;
-  for (const a of d.ops) { if (a[i] > 0) b++; else if (a[i] < 0) r++; }
-  return { b, r };
-}
-
-function anStats(cond, syms) {
-  const H = anData.hBars, out = { n: 0, ep: 0, good: H.map(() => 0), tot: H.map(() => 0), sum4: 0, n4: 0 };
+// Conta gli episodi (inizio di ogni accordo) e quante volte il prezzo è andato nella direzione prevista.
+function episodeStats(stateFn, syms) {
+  const H = anData.hBars;
+  const mk = () => ({ ep: 0, tot: H.map(() => 0), good: H.map(() => 0), hT: [0, 0], hG: [0, 0] });
+  const out = { 1: mk(), "-1": mk() };
   for (const sym of syms) {
-    const d = anData.per[sym], c = d.cs; let prev = false;
+    const d = anData.per[sym], c = d.cs;
+    let prev = stateFn(d, d.first - 1);
     for (let i = d.first; i <= d.last; i++) {
-      const { b, r } = countsAt(d, i), ok = cond.f(b, r);
-      if (ok) {
-        out.n++; if (!prev) out.ep++;
+      const st = stateFn(d, i);
+      if (st && st !== prev) {
+        const o = out[st]; o.ep++;
         H.forEach((h, k) => {
           if (i + h > d.last) return;
-          const ch = c[i + h].close / c[i].close - 1;
-          out.tot[k]++; if (ch * cond.dir > 0) out.good[k]++;
-          if (k === 1) { out.sum4 += ch; out.n4++; }
+          const ok = (c[i + h].close - c[i].close) * st > 0;
+          o.tot[k]++; if (ok) o.good[k]++;
+          if (k === 1) { const half = c[i].time < anData.midT ? 0 : 1; o.hT[half]++; if (ok) o.hG[half]++; }
         });
       }
-      prev = ok;
+      prev = st;
     }
   }
   return out;
 }
 
+function refStats(syms) {
+  const H = anData.hBars, up = H.map(() => 0), dn = H.map(() => 0), tot = H.map(() => 0);
+  for (const sym of syms) {
+    const d = anData.per[sym], c = d.cs;
+    for (let i = d.first; i <= d.last; i++) H.forEach((h, k) => {
+      if (i + h > d.last) return;
+      tot[k]++; if (c[i + h].close > c[i].close) up[k]++; else if (c[i + h].close < c[i].close) dn[k]++;
+    });
+  }
+  return { up, dn, tot };
+}
+
+const pctOf = (g, t) => t ? g / t * 100 : null;
+const holds = o => { const a = pctOf(o.hG[0], o.hT[0]), b = pctOf(o.hG[1], o.hT[1]); return a !== null && b !== null && a >= 60 && b >= 60; };
+
+function statCells(o) {
+  const weak = o.ep < AN_MIN_EP;
+  const pc = k => {
+    const p = pctOf(o.good[k], o.tot[k]);
+    return `<td class="${p === null ? "lo" : weak ? "lo" : p >= 70 ? "hi" : ""}">${p === null ? "—" : Math.round(p) + "%"}</td>`;
+  };
+  const h1 = pctOf(o.hG[0], o.hT[0]), h2 = pctOf(o.hG[1], o.hT[1]);
+  const fmt = x => x === null ? "—" : Math.round(x) + "%";
+  return `<td>${o.ep}</td><td>${o.good[1]} su ${o.tot[1]}</td>${pc(0)}${pc(1)}${pc(2)}
+    <td>${fmt(h1)} / ${fmt(h2)}</td><td class="${holds(o) ? "hi" : "lo"}">${holds(o) ? "sì" : "no"}</td>`;
+}
+
 function renderAnalysis() {
   if (!anData) return;
   const sel = $("anCoin").value, syms = sel === "all" ? COINS.map(c => c.sym) : [sel];
-  const conds = anConditions(), stats = conds.map(c => anStats(c, syms));
-  const cell = (st, k, ref) => {
-    if (!st.tot[k]) return `<td class="lo">—</td>`;
-    const p = st.good[k] / st.tot[k] * 100;
-    const c = ref ? "" : st.ep < AN_MIN_EP ? "lo" : p >= 70 ? "hi" : "";
-    return `<td class="${c}">${Math.round(p)}%</td>`;
-  };
-  $("anBody").innerHTML = conds.map((c, j) => {
-    const st = stats[j], avg = st.n4 ? st.sum4 / st.n4 * 100 : null;
-    return `<tr${c.ref ? ' class="bench"' : ""}><td>${c.label}</td><td>${st.n}</td><td>${c.ref ? "—" : st.ep}</td>
-      ${AN_HOURS.map((_, k) => cell(st, k, c.ref)).join("")}
-      <td class="${avg === null ? "lo" : cls(avg)}">${avg === null ? "—" : pct(avg)}</td></tr>`;
-  }).join("");
+  const n = BASE_STRATS.length, dirTxt = d => d > 0 ? "▲ rialzisti" : "▼ ribassisti";
 
-  // matrice: % di candele con la stessa opinione (contano solo le candele in cui entrambe hanno un'opinione)
+  // 1) gruppi specifici
+  const size = +$("anSize").value, top = +$("anTop").value;
+  let rows = [];
+  for (const g of AN_GROUPS) {
+    if (size && g.length !== size) continue;
+    const st = episodeStats(groupState(g), syms);
+    for (const d of [1, -1]) {
+      const o = st[d];
+      if (o.ep >= AN_LIST_MIN) rows.push({ g, d, o, p: pctOf(o.good[1], o.tot[1]) ?? 0 });
+    }
+  }
+  rows.sort((x, y) => y.p - x.p || y.o.ep - x.o.ep);
+  if (top) rows = rows.slice(0, top);
+  $("anGroups").innerHTML = rows.length ? rows.map(r =>
+    `<tr><td><span class="${r.d > 0 ? "up" : "down"}">${r.d > 0 ? "▲" : "▼"}</span> ${groupName(r.g)}</td>${statCells(r.o)}</tr>`).join("")
+    : `<tr><td colspan="8" class="empty">Nessun gruppo con almeno ${AN_LIST_MIN} volte d'accordo in questo periodo.</td></tr>`;
+
+  // 2) quante strategie d'accordo (qualsiasi) + riferimento
+  const ref = refStats(syms);
+  let html = "";
+  for (const K of [n, n - 1, n - 2]) {
+    const st = episodeStats(countState(K), syms);
+    for (const d of [1, -1]) html += `<tr><td>${K === n ? `${n} su ${n}` : `almeno ${K}`} ${d > 0 ? "rialziste" : "ribassiste"}</td>${statCells(st[d])}</tr>`;
+  }
+  const refRow = (label, arr) => `<tr class="bench"><td>${label}</td><td>—</td><td>—</td>${AN_HOURS.map((_, k) => `<td>${ref.tot[k] ? Math.round(arr[k] / ref.tot[k] * 100) + "%" : "—"}</td>`).join("")}<td>—</td><td>—</td></tr>`;
+  $("anBody").innerHTML = html + refRow("Riferimento: prezzo salito (momento qualsiasi)", ref.up) + refRow("Riferimento: prezzo sceso (momento qualsiasi)", ref.dn);
+
+  // 3) coppie: % di candele con la stessa opinione
   const B = BASE_STRATS;
   let mx = `<thead><tr><th></th>${B.map(s => `<th>${SHORT[s.id]}</th>`).join("")}</tr></thead><tbody>`;
   for (let x = 0; x < B.length; x++) {
@@ -1187,24 +1264,24 @@ function renderAnalysis() {
   }
   $("anMatrix").innerHTML = mx + "</tbody>";
 
-  // situazione attuale, moneta per moneta, con la statistica corrispondente
+  // 4) adesso: per ogni moneta, i gruppi d'accordo in questo momento con il loro storico su quella moneta
   $("anNow").innerHTML = COINS.map(c => {
-    const d = anData.per[c.sym], i = d.last, { b, r } = countsAt(d, i);
-    const bulls = BASE_STRATS.filter((_, k) => d.ops[k][i] > 0).map(s => SHORT[s.id]);
-    const bears = BASE_STRATS.filter((_, k) => d.ops[k][i] < 0).map(s => SHORT[s.id]);
-    const match = conds.find(cd => !cd.ref && cd.f(b, r));
-    let txt = "Nessuna maggioranza netta: le strategie sono divise.";
-    if (match) {
-      const st = anStats(match, [c.sym]), k = 1;
-      const p = st.tot[k] ? Math.round(st.good[k] / st.tot[k] * 100) : null;
-      const ref = anStats(conds[match.dir > 0 ? 6 : 7], [c.sym]), pr = ref.tot[k] ? Math.round(ref.good[k] / ref.tot[k] * 100) : null;
-      txt = p === null ? `Situazione "${match.label}": nessun caso passato da confrontare.`
-        : `Situazione "<b>${match.label}</b>": negli ultimi ${AN_DAYS} giorni su ${c.name}, il prezzo è andato nella direzione prevista dopo 4 ore nel <b>${p}%</b> dei casi (${st.ep} episodi; in generale ${match.dir > 0 ? "sale" : "scende"} nel ${pr}% dei casi).${st.ep < AN_MIN_EP ? " Pochi episodi: dato poco affidabile." : ""}`;
+    const d = anData.per[c.sym], i = d.last;
+    const bulls = B.filter((_, k) => d.ops[k][i] > 0).map(s => SHORT[s.id]);
+    const bears = B.filter((_, k) => d.ops[k][i] < 0).map(s => SHORT[s.id]);
+    const now = [];
+    for (const g of AN_GROUPS) {
+      const dir = groupState(g)(d, i); if (!dir) continue;
+      const o = episodeStats(groupState(g), [c.sym])[dir];
+      if (o.ep >= AN_MIN_EP && o.tot[1]) now.push({ g, dir, o, p: o.good[1] / o.tot[1] * 100 });
     }
-    return `<div class="an-card"><b>${c.name}</b> · rialziste ${b} (${bulls.join(", ") || "—"}) · ribassiste ${r} (${bears.join(", ") || "—"})<br>${txt}</div>`;
+    now.sort((x, y) => y.p - x.p || y.o.ep - x.o.ep);
+    const best = now.slice(0, 3).map(r => `<span class="${r.dir > 0 ? "up" : "down"}">${r.dir > 0 ? "▲" : "▼"}</span> ${groupName(r.g)}: d'accordo ${r.o.ep} volte, avverate ${r.o.good[1]} su ${r.o.tot[1]} = <b>${Math.round(r.p)}%</b>${holds(r.o) ? " (regge in entrambe le metà)" : ""}`);
+    return `<div class="an-card"><b>${c.name}</b> · rialziste: ${bulls.join(", ") || "nessuna"} · ribassiste: ${bears.join(", ") || "nessuna"}<br>
+      ${best.length ? `Gruppi d'accordo adesso, con lo storico migliore su ${c.name} (dopo 4 ore):<br>${best.join("<br>")}` : `Nessun gruppo d'accordo adesso con almeno ${AN_MIN_EP} casi passati su ${c.name}.`}</div>`;
   }).join("");
 
-  $("anStatus").textContent = `Ultimi ${AN_DAYS} giorni, candele da ${anData.iv}. Aggiornata alle ${anData.at.toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" })}; si aggiorna da sola ogni ora mentre la pagina è aperta. Solo statistiche: non tocca i conti.`;
+  $("anStatus").textContent = `Ultimi ${anData.days} giorni, candele da ${anData.iv}. Aggiornata alle ${anData.at.toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" })}; si aggiorna da sola ogni ora mentre la pagina è aperta. Solo statistiche: non tocca i conti.`;
 }
 
 // ============================================================
@@ -1217,6 +1294,8 @@ function fillSelects() {
   $("histStrat").innerHTML = `<option value="all">Tutte le strategie</option>${so}`;
   $("histCoin").innerHTML = `<option value="all">Tutte le monete</option>` + COINS.map(c => `<option value="${c.sym}">${c.name}</option>`).join("");
   $("intervalSel").value = interval;
+  $("anDays").value = prefGet("anDays", "30");
+  if (!$("anDays").value) $("anDays").value = "30";
   $("anCoin").innerHTML = `<option value="all">Tutte le monete</option>` + COINS.map(c => `<option value="${c.sym}">${c.name}</option>`).join("");
   for (const id of TOGGLES) $(id).checked = prefGet(id, "1") === "1";
 }
@@ -1240,6 +1319,9 @@ function wire() {
   $("btnBacktest").addEventListener("click", backtest);
   $("btnAn").addEventListener("click", runAnalysis);
   $("anCoin").addEventListener("change", renderAnalysis);
+  $("anSize").addEventListener("change", renderAnalysis);
+  $("anTop").addEventListener("change", renderAnalysis);
+  $("anDays").addEventListener("change", () => { prefSet("anDays", $("anDays").value); runAnalysis(); });
   setInterval(() => { if (!document.hidden) runAnalysis(); }, 36e5);
   $("ranges").addEventListener("click", e => {
     const b = e.target.closest("button"); if (!b) return;

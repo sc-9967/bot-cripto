@@ -27,10 +27,11 @@ Riferimento: **compra e tieni** (1.000 € divisi sulle tre monete alla partenza
 - **Andamento dei conti**: curva del saldo di ogni strategia confrontata con compra e tieni
 
 ## Analisi combinata (solo statistiche, non tocca i conti)
-Sugli ultimi 30 giorni, per le 6 strategie di base:
-- **Adesso**: per ogni moneta, quante strategie sono rialziste o ribassiste e quante volte in passato, in quella situazione, il prezzo è andato nella direzione prevista dopo 4 ore
-- **Quando le strategie sono d'accordo**: percentuale di volte in cui il prezzo è andato nella direzione prevista dopo 1, 4 e 24 ore, confrontata con il riferimento generale
-- **Coppie di strategie**: quanto spesso due strategie hanno la stessa opinione (in verde se 70% o più)
+Per le 6 strategie di base, sul periodo scelto (7, 14, 30 o 60 giorni):
+- **Gruppi di strategie**: per ogni coppia, terna, gruppo da 4 o da 5 strategie, quante volte sono state d'accordo (tutte rialziste o tutte ribassiste) e quante volte il prezzo è poi andato davvero in quella direzione dopo 1, 4 e 24 ore. Esempio: d'accordo 50 volte, avverate 30, quindi 60%
+- **Regge?**: il gruppo ha almeno il 60% sia nella prima sia nella seconda metà del periodo (filtro contro i risultati dovuti al caso)
+- **Adesso**: per ogni moneta, i gruppi d'accordo in questo momento con il loro storico
+- **Quante strategie d'accordo** (qualsiasi) e **coppie** che la pensano allo stesso modo
 
 Si aggiorna all'apertura e poi ogni ora mentre la pagina è aperta.
 
